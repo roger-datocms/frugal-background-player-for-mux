@@ -1,0 +1,85 @@
+// Static server for the tests and the demo. Serves the repository root.
+//   /slow/<kbps>/<path>   the same file, throttled to that many kilobits per second
+//   /missing/...          always 404
+// Responses are never cached, so every re-request of a segment is visible to the tests.
+import { spawn } from 'node:child_process';
+import { createReadStream, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const PORT = Number(process.env.PORT ?? 4173);
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.map': 'application/json',
+  '.m3u8': 'application/vnd.apple.mpegurl',
+  '.ts': 'video/mp2t',
+  '.m4s': 'video/iso.segment',
+  '.mp4': 'video/mp4',
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+};
+
+/** Pipes a file to the response at a fixed rate, in 50 ms slices. */
+const throttle = (stream, response, kbps) => {
+  const bytesPerSlice = Math.max(1, Math.floor((kbps * 1000) / 8 / 20));
+  let queue = Buffer.alloc(0);
+  let isEnded = false;
+  stream.on('data', (chunk) => {
+    queue = Buffer.concat([queue, chunk]);
+  });
+  stream.on('end', () => {
+    isEnded = true;
+  });
+  const timer = setInterval(() => {
+    if (queue.length) {
+      response.write(queue.subarray(0, bytesPerSlice));
+      queue = queue.subarray(bytesPerSlice);
+    } else if (isEnded) {
+      clearInterval(timer);
+      response.end();
+    }
+  }, 50);
+  response.on('close', () => clearInterval(timer));
+};
+
+createServer((request, response) => {
+  const url = new URL(request.url, `http://${request.headers.host}`);
+  let path = decodeURIComponent(url.pathname);
+  const slow = path.match(/^\/slow\/(\d+)(\/.*)$/);
+  if (slow) path = slow[2];
+  const file = normalize(join(ROOT, path === '/' ? '/demo/index.html' : path));
+  let size;
+  try {
+    if (!file.startsWith(ROOT) || path.startsWith('/missing/')) throw new Error('outside root');
+    const info = statSync(file);
+    if (!info.isFile()) throw new Error('not a file');
+    size = info.size;
+  } catch {
+    response.writeHead(404, { 'Content-Type': 'text/plain', 'Access-Control-Allow-Origin': '*' }).end('Not found');
+    return;
+  }
+  const headers = {
+    'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+    'Cache-Control': 'no-store',
+    'Access-Control-Allow-Origin': '*',
+    'Accept-Ranges': 'bytes',
+  };
+  const range = request.headers.range?.match(/^bytes=(\d*)-(\d*)$/);
+  if (range && !slow) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    response.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
+    createReadStream(file, { start, end }).pipe(response);
+    return;
+  }
+  response.writeHead(200, { ...headers, 'Content-Length': size });
+  if (slow) throttle(createReadStream(file), response, Number(slow[1]));
+  else createReadStream(file).pipe(response);
+}).listen(PORT, () => {
+  console.log(`http://localhost:${PORT}/`);
+  if (process.argv.includes('--open')) spawn('open', [`http://localhost:${PORT}/`], { stdio: 'ignore' });
+});

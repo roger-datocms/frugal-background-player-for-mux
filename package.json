@@ -1,0 +1,35 @@
+{
+  "name": "mux-smarter-background-video-player",
+  "version": "0.1.0",
+  "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and never downloads a loop twice.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./element": { "types": "./dist/element.d.ts", "import": "./dist/element.js" },
+    "./standalone": "./dist/standalone/smarter-background-video.js"
+  },
+  "files": ["dist", "README.md"],
+  "sideEffects": ["./dist/index.js", "./dist/standalone/*.js"],
+  "scripts": {
+    "build": "node scripts/build.mjs && tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run typecheck && npm run test:unit && npm run test:e2e",
+    "test:unit": "vitest run",
+    "test:e2e": "npm run build && playwright test --grep-invert @mux",
+    "test:mux": "npm run build && playwright test --grep @mux",
+    "fixtures": "bash scripts/make-fixtures.sh",
+    "demo": "npm run build && node test/server.mjs --open"
+  },
+  "dependencies": {
+    "hls.js": "^1.5.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}

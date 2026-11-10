@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Generates the HLS test streams into test/fixtures/ with ffmpeg (needs libx264 and AAC).
+# They are synthetic test patterns, small enough to regenerate in seconds, so they are not committed.
+set -euo pipefail
+cd "$(dirname "$0")/../test/fixtures"
+rm -rf loop30 loop10-cmaf short3 portrait10
+mkdir -p loop30 loop10-cmaf short3 portrait10
+
+# Keyframes every 5 s (150 frames at 30 fps) so every segment is exactly 5 s, like Mux's.
+ENCODE=(-c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p -g 150 -keyint_min 150 -sc_threshold 0 -c:a aac -b:a 48k -ac 1)
+HLS=(-f hls -hls_time 5 -hls_playlist_type vod -hls_flags independent_segments)
+
+# 30 s, three renditions, MPEG-TS segments: the format of Mux "plus" assets.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=1920x1080:rate=30" -f lavfi -i "sine=frequency=440:sample_rate=48000" -t 30 \
+  -filter_complex "[0:v]split=3[a][b][c];[a]scale=480:270[v0];[b]scale=960:540[v1];[c]null[v2]" \
+  -map "[v0]" -map 1:a -map "[v1]" -map 1:a -map "[v2]" -map 1:a "${ENCODE[@]}" \
+  -b:v:0 150k -maxrate:v:0 180k -bufsize:v:0 300k -b:v:1 400k -maxrate:v:1 480k -bufsize:v:1 800k -b:v:2 900k -maxrate:v:2 1080k -bufsize:v:2 1800k \
+  "${HLS[@]}" -hls_segment_filename "loop30/v%v/seg%d.ts" -master_pl_name master.m3u8 -var_stream_map "v:0,a:0 v:1,a:1 v:2,a:2" "loop30/v%v/index.m3u8"
+
+# 10 s, two renditions, fragmented MP4 (CMAF) segments: the format of Mux "basic" and "premium" assets.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -f lavfi -i "sine=frequency=660:sample_rate=48000" -t 10 \
+  -filter_complex "[0:v]split=2[a][b];[a]scale=640:360[v0];[b]null[v1]" \
+  -map "[v0]" -map 1:a -map "[v1]" -map 1:a "${ENCODE[@]}" \
+  -b:v:0 200k -maxrate:v:0 240k -bufsize:v:0 400k -b:v:1 600k -maxrate:v:1 720k -bufsize:v:1 1200k \
+  "${HLS[@]}" -hls_segment_type fmp4 -hls_fmp4_init_filename "init.mp4" -hls_segment_filename "loop10-cmaf/v%v/seg%d.m4s" -master_pl_name master.m3u8 -var_stream_map "v:0,a:0 v:1,a:1" "loop10-cmaf/v%v/index.m3u8"
+
+# 3 s, one rendition: shorter than one segment.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=640x360:rate=30" -f lavfi -i "sine=frequency=880:sample_rate=48000" -t 3 \
+  -map 0:v -map 1:a "${ENCODE[@]}" -b:v 200k \
+  "${HLS[@]}" -hls_segment_filename "short3/v%v/seg%d.ts" -master_pl_name master.m3u8 -var_stream_map "v:0,a:0" "short3/v%v/index.m3u8"
+
+# 10 s portrait, two renditions.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=720x1280:rate=30" -f lavfi -i "sine=frequency=550:sample_rate=48000" -t 10 \
+  -filter_complex "[0:v]split=2[a][b];[a]scale=360:640[v0];[b]null[v1]" \
+  -map "[v0]" -map 1:a -map "[v1]" -map 1:a "${ENCODE[@]}" \
+  -b:v:0 200k -maxrate:v:0 240k -bufsize:v:0 400k -b:v:1 500k -maxrate:v:1 600k -bufsize:v:1 1000k \
+  "${HLS[@]}" -hls_segment_filename "portrait10/v%v/seg%d.ts" -master_pl_name master.m3u8 -var_stream_map "v:0,a:0 v:1,a:1" "portrait10/v%v/index.m3u8"
+
+# A still frame of the 30 s loop, as a custom poster.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=960x540:rate=30" -frames:v 1 poster.jpg
+
+du -sh loop30 loop10-cmaf short3 portrait10

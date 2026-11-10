@@ -1,0 +1,135 @@
+import { expect, type Page, type Request } from '@playwright/test';
+
+export const FIXTURES = {
+  /** 30 s, 6 segments of 5 s, renditions 480×270, 960×540 and 1920×1080, MPEG-TS. */
+  loop30: '/test/fixtures/loop30/master.m3u8',
+  /** 10 s, 2 segments, renditions 640×360 and 1280×720, fragmented MP4. */
+  loop10Cmaf: '/test/fixtures/loop10-cmaf/master.m3u8',
+  /** 3 s, a single segment and rendition. */
+  short3: '/test/fixtures/short3/master.m3u8',
+  /** 10 s portrait, renditions 360×640 and 720×1280. */
+  portrait10: '/test/fixtures/portrait10/master.m3u8',
+  poster: '/test/fixtures/poster.jpg',
+} as const;
+
+export const VIEWPORT_HEIGHT = 720;
+
+type Attributes = Record<string, string | number | true>;
+
+/** A media segment request, as seen by the browser. */
+export type SegmentRequest = { url: string; at: number; rendition: string; index: number };
+
+/** Opens the blank test page and waits for the element to be defined. */
+export const openPage = async (page: Page): Promise<void> => {
+  await page.goto('/test/pages/blank.html');
+  await page.waitForFunction(() => customElements.get('smarter-background-video') !== undefined);
+};
+
+/**
+ * Adds a `<smarter-background-video>` to the page.
+ *
+ * @param top - Distance from the top of the page in pixels; the page grows to fit
+ * @param style - Inline CSS of the element; defaults to a 640×360 box
+ * @returns The element's id
+ */
+export const addVideo = async (page: Page, attributes: Attributes, { top = 0, style = 'width: 640px; height: 360px;' } = {}): Promise<string> =>
+  page.evaluate(
+    ({ attributes, top, style }) => {
+      const element = document.createElement('smarter-background-video');
+      element.id = `video-${document.querySelectorAll('smarter-background-video').length + 1}`;
+      for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value === true ? '' : String(value));
+      element.setAttribute('style', `position: absolute; left: 0; top: ${top}px; ${style}`);
+      const events: string[] = [];
+      element.addEventListener('statechange', (event) => events.push((event as CustomEvent).detail.state));
+      element.addEventListener('error', (event) => events.push(`error: ${(event as CustomEvent).detail.reason}`));
+      Object.assign(element, { recordedEvents: events });
+      document.body.style.minHeight = `${Math.max(document.body.offsetHeight, top + 4000)}px`;
+      document.body.append(element);
+      return element.id;
+    },
+    { attributes, top, style },
+  );
+
+/** Collects media segment requests (not playlists) from now on. */
+export const trackSegments = (page: Page): SegmentRequest[] => {
+  const requests: SegmentRequest[] = [];
+  const started = Date.now();
+  page.on('request', (request: Request) => {
+    const match = request.url().match(/\/(v\d+)\/seg(\d+)\.(ts|m4s)/);
+    if (match) requests.push({ url: request.url(), at: Date.now() - started, rendition: match[1]!, index: Number(match[2]) });
+  });
+  return requests;
+};
+
+/** Collects every request URL from now on. */
+export const trackRequests = (page: Page): string[] => {
+  const urls: string[] = [];
+  page.on('request', (request: Request) => urls.push(request.url()));
+  return urls;
+};
+
+type Snapshot = {
+  state: string;
+  hasVideo: boolean;
+  paused: boolean | null;
+  currentTime: number;
+  duration: number;
+  videoWidth: number;
+  stats: {
+    engine: string;
+    bufferedAhead: number;
+    segments: number;
+    bytes: number;
+    height: number | null;
+    capHeight: number | null;
+    isFullyBuffered: boolean;
+    keepsLoop: boolean;
+  } | null;
+  events: string[];
+};
+
+/** Reads the element's public state in one round trip. */
+export const snapshot = async (page: Page, id: string): Promise<Snapshot> =>
+  page.evaluate((id) => {
+    const element = document.getElementById(id) as HTMLElement & {
+      state: string;
+      video: HTMLVideoElement | null;
+      stats: Snapshot['stats'];
+      recordedEvents: string[];
+    };
+    const video = element.video;
+    return {
+      state: element.state,
+      hasVideo: video !== null,
+      paused: video ? video.paused : null,
+      currentTime: video?.currentTime ?? 0,
+      duration: video?.duration ?? 0,
+      videoWidth: video?.videoWidth ?? 0,
+      stats: element.stats,
+      events: [...element.recordedEvents],
+    };
+  }, id);
+
+/** Waits until the element reports a state. */
+export const waitForState = async (page: Page, id: string, state: string, timeout = 20_000): Promise<void> => {
+  await expect.poll(async () => (await snapshot(page, id)).state, { timeout, message: `#${id} should become ${state}` }).toBe(state);
+};
+
+/** Waits until the playhead has moved past `seconds`. */
+export const waitForTime = async (page: Page, id: string, seconds: number, timeout = 30_000): Promise<void> => {
+  await expect.poll(async () => (await snapshot(page, id)).currentTime, { timeout }).toBeGreaterThan(seconds);
+};
+
+export const scrollTo = async (page: Page, y: number): Promise<void> => {
+  await page.evaluate((y) => window.scrollTo(0, y), y);
+};
+
+/** Console errors and uncaught exceptions, to assert a test stayed clean. */
+export const trackErrors = (page: Page): string[] => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  return errors;
+};
