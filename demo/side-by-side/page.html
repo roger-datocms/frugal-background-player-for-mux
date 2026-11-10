@@ -114,7 +114,8 @@
             ahead,
             // Seconds of video the player holds: a lower bound of what was delivered, for browsers without byte counts.
             buffered,
-            engine: playerKind === 'smarter' ? (record.element?.stats?.engine ?? null) : null,
+            // Mux Player either hands the playlist to the browser's own HLS player, or plays through hls.js.
+            engine: playerKind === 'smarter' ? (record.element?.stats?.engine ?? null) : !video ? null : video.currentSrc.includes('.m3u8') ? 'native' : 'hls.js',
             visibleAt: record.visibleAt,
             playingAt: record.playingAt,
           };

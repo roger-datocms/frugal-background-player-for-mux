@@ -182,12 +182,12 @@ const perThousand = (results) => {
 };
 
 /** Real Safari's numbers, from demo-safari.mjs: one table per platform. */
-const safariHtml = ({ measuredAt, runs, platforms }) => {
+const safariHtml = ({ platforms }) => {
   const cell = (value, digits = 0) => (value ? withRange(value, digits, ' s') : '–');
   const rowsOf = ({ rows }) => {
     const hero = rows.find(({ scenario }) => scenario === 'hero');
     const below = rows.find(({ scenario }) => scenario === 'below');
-    // Start times of the hero are left out: later runs find the video in Safari's cache.
+    // Start times of the hero are left out: in the Simulator, later runs find the video in Safari's cache.
     return [
       ['Hero: the visitor scrolls on at 8 s. Video held 16 s later', cell(hero.mux.buffered), cell(hero.smarter.buffered)],
       ['Video three screens down: wait once it scrolls into view', cell(below.mux.start, 1), cell(below.smarter.start, 1)],
@@ -196,19 +196,19 @@ const safariHtml = ({ measuredAt, runs, platforms }) => {
   return `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 110px">
     <h1 style="font-size:54px;margin:0 0 6px">Safari plays differently</h1>
-    <div style="font-size:27px;margin-bottom:14px">In Safari, Mux Player hands the video to the browser's own player: it preloads nothing, then downloads nearly everything.<br>The new element keeps its own rules there (iOS 17.1 and later).</div>
+    <div style="font-size:27px;margin-bottom:14px">In Safari, Mux Player hands the video to the browser's own player: it preloads nothing, then downloads nearly everything.<br>The new element keeps its own rules there, on Macs and on iPhones from iOS 17.1.</div>
     ${platforms
       .map(
         (platform) => `
     <table style="border-collapse:collapse;width:100%;font-size:26px;margin-top:14px">
-      <tr class="muted" style="text-align:left;font-size:21px"><th style="padding:8px 0;width:52%">${escapeHtml(platform.label)} · page ${platform.viewport}</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<smarter-background-video>')}</th></tr>
+      <tr class="muted" style="text-align:left;font-size:21px"><th style="padding:8px 0;width:52%">${escapeHtml(platform.label)} · page ${platform.viewport} · ${platform.runs} runs</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<smarter-background-video>')}</th></tr>
       ${rowsOf(platform)
         .map(([label, today, next]) => `<tr style="border-top:2px solid #23262e"><td style="padding:11px 24px 11px 0">${label}</td><td><b class="today">${today}</b></td><td><b class="new">${next}</b></td></tr>`)
         .join('')}
     </table>`,
       )
       .join('')}
-    <div class="muted" style="font-size:20px;margin-top:22px">"Held" = seconds of video in the player's buffer: at least that much was delivered. Safari gives no byte counts and no throttling, so the connection is not throttled.<br>Medians of ${runs} runs, with the range · real Safari, opened with simctl · a Simulator is not a real iPhone · ${measuredAt}</div>
+    <div class="muted" style="font-size:20px;margin-top:22px">"Held" = seconds of video in the player's buffer: at least that much was delivered. Safari gives no byte counts and no throttling, so the connection is not throttled.<br>Medians, with the range · real Safari${platforms.some(({ key }) => key === 'ios') ? ' · a Simulator is not a real iPhone' : ''} · ${platforms.map(({ measuredAt }) => measuredAt).sort().at(-1)}</div>
   </body>`;
 };
 
@@ -226,7 +226,7 @@ const coverageHtml = (safari) => `
         Next.js 16, Nuxt 4, SvelteKit 3 and Astro 7 apps, with server rendering</div>
       <div style="flex:1"><b class="today">Not yet</b><br>
         Real iPhones and Android phones; battery cost<br>
-        ${safari ? (safari.platforms.some(({ label }) => label.includes('macOS')) ? '' : 'A comparison with Mux Player in desktop Safari<br>') : 'A Safari comparison with Mux Player in this video<br>'}
+        ${safari ? (safari.platforms.some(({ key }) => key === 'macos') ? '' : 'A comparison with Mux Player in desktop Safari<br>') : 'A Safari comparison with Mux Player in this video<br>'}
         A check of the billed estimate against Mux's delivery report<br>
         No sound, controls, captions, live streams or signed playback<br>
         Version 0.1, in a personal repository, not on npm</div>
@@ -487,7 +487,7 @@ try {
   const chapters = [
     { title: 'Intro', clips: [await card('intro', introHtml(), 5)] },
     ...results.map(({ scenario, clips }) => ({ title: scenario.title, clips })),
-    ...(safari ? [{ title: 'Safari and iPhone', clips: [await card('safari', safariHtml(safari), 16)] }] : []),
+    ...(safari ? [{ title: 'Safari and iPhone', clips: [await card('safari', safariHtml(safari), 12 + 4 * safari.platforms.length)] }] : []),
     { title: 'Results', clips: [await card('summary', summaryHtml(results), 14)] },
     { title: 'Tested, and not yet', clips: [await card('coverage', coverageHtml(safari), 12)] },
   ];

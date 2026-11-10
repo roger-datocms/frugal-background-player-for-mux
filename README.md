@@ -255,9 +255,9 @@ If a page uses both this element and Mux Player through a bundler, both import t
 | Firefox (Playwright build) | hls.js | The same tests |
 | WebKit (Playwright build, macOS) | hls.js | The same tests |
 | Chromium as a Pixel 7, WebKit as an iPhone 15 | hls.js | 5 tests with a phone's screen size, pixel density and touch input. These are desktop engines, not phones. |
-| Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 8 checks pass. These ran before unloading became opt-in; `safaridriver` opens a window and takes the keyboard focus, so they were not repeated. `npm run demo-safari` measures it there without a window. |
-| Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | `npm run test:safari -- --ios --udid <id>`: 5 checks pass (plays, pauses, unloads); the 4 hls.js-only checks don't apply. Run before unloading became opt-in. That simulator's ManagedMediaSource reports no codecs. |
-| Safari 27, macOS | hls.js | `npm run test:safari`: 8 checks pass, before unloading became opt-in. The window must be visible. |
+| Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 9 checks pass. `safaridriver` opens a simulator window and takes the keyboard focus. |
+| Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | `npm run test:safari -- --ios --udid <id>`: 6 checks pass (plays, pauses, stays loaded, unloads on request); the 4 hls.js-only checks don't apply. That simulator's ManagedMediaSource reports no codecs. |
+| Safari 27, macOS | hls.js | `npm run test:safari`: 9 checks pass. The window must be visible. |
 | Firefox 159, macOS | hls.js | `npm run test:firefox`: 9 checks pass, headless |
 | Chrome 133, Android 16 emulator (arm64, Play Store image) | hls.js | `npm run test:android`: 9 checks pass |
 | Firefox 159, Android 16 emulator | hls.js | `npm run test:android -- --browser firefox`: 9 checks pass |
@@ -288,6 +288,7 @@ npm run test:android # Chrome on a running Android emulator or device
 npm run compare      # streaming time and megabytes, compared with Mux Player
 npm run demo-video   # records a side-by-side video against Mux Player over "Fast 4G" (needs ffmpeg and the network)
 npm run demo-safari  # measures both players in Safari in the iOS Simulator, with no window, for the video's Safari card
+npm run demo-safari -- --platforms ios,macos  # also in desktop Safari, which opens a window for each run
 npm run demo         # demo page with live figures
 ```
 
