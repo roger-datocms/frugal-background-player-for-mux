@@ -5,19 +5,27 @@
 //   node test/browsers/run.mjs                              Safari on macOS
 //   node test/browsers/run.mjs --ios [--udid <simulator>]   Safari in the iOS Simulator
 //   node test/browsers/run.mjs --browser firefox [--headed] Firefox on macOS (headless unless --headed)
+//   node test/browsers/run.mjs --android --browser chrome   Chrome on a running Android emulator or device
+//   node test/browsers/run.mjs --android --browser firefox  Firefox on a running Android emulator or device
 //
 // One-time setup for Safari: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow
 // remote automation. --ios also needs Xcode with an iOS Simulator runtime. Keep the Safari window visible while it
 // runs: Safari suspends video in hidden windows.
 // One-time setup for Firefox: install Firefox and geckodriver (`brew install geckodriver`).
+// --android needs `adb` (on the PATH or in $ANDROID_HOME/platform-tools) and one device listed by `adb devices`;
+// pick one of several with --serial. Chrome also needs a chromedriver of the device's Chrome version, on the PATH
+// or in $CHROMEDRIVER. Firefox for Android must be installed on the device (package org.mozilla.firefox).
 // Exit code 0 when every check passes, 1 otherwise.
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const isIos = args.includes('--ios');
+const isAndroid = args.includes('--android');
 const browser = args.includes('--browser') ? args[args.indexOf('--browser') + 1] : 'safari';
-if (!['safari', 'firefox'].includes(browser)) throw new Error(`Unknown browser "${browser}": use safari or firefox.`);
+if (!['safari', 'firefox', 'chrome'].includes(browser)) throw new Error(`Unknown browser "${browser}": use safari, firefox or chrome.`);
+if (browser === 'chrome' && !isAndroid) throw new Error('Chrome on the desktop is covered by the Playwright tests; use --android.');
+if (browser === 'safari' && isAndroid) throw new Error('Use --browser chrome or --browser firefox with --android.');
 const PORT = 4173;
 const DRIVER_PORT = 4723 + Math.floor(Math.random() * 500);
 const XCODE = '/Applications/Xcode.app/Contents/Developer';
@@ -43,8 +51,31 @@ const pickSimulator = () => {
   return device;
 };
 
+const ADB = process.env.ANDROID_HOME ? `${process.env.ANDROID_HOME}/platform-tools/adb` : 'adb';
+const adb = (...adbArgs) => spawnSync(ADB, adbArgs, { encoding: 'utf8' });
+
+/** The Android device to use: --serial, else the only one connected. Makes the test server reachable on it. */
+const pickAndroidDevice = () => {
+  const list = adb('devices');
+  if (list.status !== 0) throw new Error('adb not found: put it on the PATH or set ANDROID_HOME.');
+  const serials = list.stdout.split('\n').slice(1).map((line) => line.split('\t')).filter(([, state]) => state === 'device').map(([serial]) => serial);
+  const serial = args.includes('--serial') ? args[args.indexOf('--serial') + 1] : serials[0];
+  if (!serial || !serials.includes(serial)) throw new Error('No Android device or emulator is connected (see `adb devices`).');
+  // The page loads from localhost, which is a secure context; forward the device's port to this machine's server.
+  adb('-s', serial, 'reverse', `tcp:${PORT}`, `tcp:${PORT}`);
+  const release = adb('-s', serial, 'shell', 'getprop', 'ro.build.version.release').stdout.trim();
+  const model = adb('-s', serial, 'shell', 'getprop', 'ro.product.model').stdout.trim();
+  return { serial, name: `${model}, Android ${release}` };
+};
+
 const server = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], { stdio: 'ignore', env: { ...process.env, PORT: String(PORT) } });
-const driver = browser === 'firefox' ? spawn('geckodriver', ['--port', String(DRIVER_PORT)], { stdio: 'ignore' }) : spawn('safaridriver', ['-p', String(DRIVER_PORT)], { stdio: 'ignore' });
+const DRIVERS = {
+  safari: ['safaridriver', '-p', String(DRIVER_PORT)],
+  firefox: ['geckodriver', '--port', String(DRIVER_PORT)],
+  chrome: [process.env.CHROMEDRIVER ?? 'chromedriver', `--port=${DRIVER_PORT}`],
+};
+const driver = spawn(DRIVERS[browser][0], DRIVERS[browser].slice(1), { stdio: 'ignore' });
+driver.on('error', () => {});
 const call = async (method, path, body) => {
   const response = await fetch(`http://localhost:${DRIVER_PORT}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   const { value } = await response.json();
@@ -68,18 +99,21 @@ try {
     await wait(300);
   }
   const device = isIos ? pickSimulator() : null;
-  const firefoxOptions = { args: args.includes('--headed') ? [] : ['-headless'] };
+  const android = isAndroid ? pickAndroidDevice() : null;
+  const firefoxOptions = android ? { androidPackage: 'org.mozilla.firefox', androidDeviceSerial: android.serial } : { args: args.includes('--headed') ? [] : ['-headless'] };
   const capabilities =
     browser === 'firefox'
       ? { browserName: 'firefox', 'moz:firefoxOptions': firefoxOptions }
-      : device
-        ? { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': device.udid }
-        : { browserName: 'safari' };
+      : browser === 'chrome'
+        ? { browserName: 'chrome', 'goog:chromeOptions': { androidPackage: 'com.android.chrome', androidDeviceSerial: android.serial } }
+        : device
+          ? { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': device.udid }
+          : { browserName: 'safari' };
   session = await call('POST', '/session', { capabilities: { alwaysMatch: capabilities } });
   const base = `/session/${session.sessionId}`;
   const run = (script, scriptArgs = []) => call('POST', `${base}/execute/sync`, { script, args: scriptArgs });
   await call('POST', `${base}/timeouts`, { script: 30_000 });
-  console.log(`${session.capabilities.browserName} ${session.capabilities.browserVersion}${device ? ` on ${device.name} (iOS Simulator)` : ' on macOS'}\n`);
+  console.log(`${session.capabilities.browserName} ${session.capabilities.browserVersion}${device ? ` on ${device.name} (iOS Simulator)` : android ? ` on ${android.name}` : ' on macOS'}\n`);
 
   const READ = `const element = document.getElementById(arguments[0]); const video = element.video; return { state: element.state, stats: element.stats, paused: video ? video.paused : null, time: video ? video.currentTime : 0, isHidden: document.hidden };`;
   const read = (id) => run(READ, [id]);

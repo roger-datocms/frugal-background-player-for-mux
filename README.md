@@ -252,6 +252,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 | Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | `npm run test:safari -- --ios --udid <id>`: 5 checks pass (plays, pauses, unloads); the 4 hls.js-only checks don't apply. That simulator's ManagedMediaSource reports no codecs. |
 | Safari 27, macOS | hls.js | `npm run test:safari`: 8 checks pass. The window must be visible. |
 | Firefox 159, macOS | hls.js | `npm run test:firefox`: 8 checks pass, headless and in a window |
+| Chrome 133, Android 16 emulator (arm64, Play Store image) | hls.js | `npm run test:android`: 8 checks pass |
 | Real iPhones and Android phones | | Not tested yet |
 
 ## Limits
@@ -274,10 +275,11 @@ npm run test:mux     # browser tests against real Mux streams (needs the network
 npm run test:frameworks  # Next.js, Nuxt, SvelteKit and Astro apps (needs the network; installs each framework)
 npm run test:safari  # real Safari on macOS; add `-- --ios` for the iOS Simulator
 npm run test:firefox # real Firefox on macOS
+npm run test:android # Chrome on a running Android emulator or device
 npm run compare      # the byte comparison with Mux Player
 npm run demo         # demo page with live figures
 ```
 
 The browser tests play HLS streams that `scripts/make-fixtures.sh` generates with ffmpeg on first run: MPEG-TS and fragmented MP4, landscape and portrait, 3 to 30 seconds.
 
-`npm run test:safari` drives the real browser through `safaridriver`. Run `sudo safaridriver --enable` once, and allow remote automation in Safari's Developer settings. The iOS run needs Xcode with an iOS Simulator runtime. `npm run test:firefox` needs Firefox and `geckodriver`.
+`npm run test:safari` drives the real browser through `safaridriver`. Run `sudo safaridriver --enable` once, and allow remote automation in Safari's Developer settings. The iOS run needs Xcode with an iOS Simulator runtime. `npm run test:firefox` needs Firefox and `geckodriver`. `npm run test:android` needs a device in `adb devices` and a `chromedriver` of that device's Chrome version, on the PATH or in `$CHROMEDRIVER`; `test/browsers/run.mjs` lists every option.
