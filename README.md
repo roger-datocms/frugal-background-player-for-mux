@@ -222,7 +222,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 | WebKit (Playwright build, macOS) | hls.js | The same tests |
 | Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 9 checks pass |
 | Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | Plays through the fallback. That simulator's ManagedMediaSource reports no codecs. |
-| Safari 27, macOS | hls.js | Loads, preloads and pauses correctly. Playback checks need a visible window and are still to be run: `npm run test:safari`. |
+| Safari 27, macOS | hls.js | `npm run test:safari`: 9 checks pass. The window must be visible. |
 | Real iPhones and Android phones | | Not tested yet |
 
 ## Limits
