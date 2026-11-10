@@ -24,6 +24,17 @@
       .stat i { font-style: normal; font-size: 18px; color: #c9ccd3; }
       .bar { height: 10px; margin-top: 8px; border-radius: 5px; background: #23262e; overflow: hidden; }
       .bar div { width: 0; height: 100%; border-radius: 5px; background: var(--accent); }
+      /* A wide screen above the numbers, for scenarios on a large display. */
+      .desktop .row { flex-direction: column; gap: 14px; }
+      .desktop .phone { width: 864px; height: 486px; padding: 8px; border-radius: 16px; }
+      .desktop #screen { width: 864px; height: 486px; border-radius: 8px; }
+      .desktop .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 28px; align-content: start; padding: 0; }
+      .desktop .clock { font-size: 40px; }
+      .desktop .event { display: none; }
+      .desktop .stat { margin-top: 12px; }
+      .desktop .stat.main { grid-row: span 3; margin-top: 12px; }
+      .desktop .stat.main b { font-size: 48px; }
+      .desktop .stat b { font-size: 24px; }
     </style>
   </head>
   <body>
@@ -62,16 +73,17 @@
       let options = {};
       let startedAt = null;
       let isFinished = false;
-      let network = { bytes: 0, segments: 0, seconds: 0, unknown: 0 };
+      let network = { bytes: 0, segments: 0, seconds: 0, delivered: 0, unknown: 0 };
       let players = null;
-      const summary = { billed: 0, megabytes: 0, segments: 0, unknown: 0, started: '–', quality: '–', ahead: 0 };
+      const summary = { billed: 0, delivered: 0, megabytes: 0, segments: 0, unknown: 0, started: '–', quality: '–', best: 0, ahead: 0 };
 
       /** The "started playing" text for the current scenario. */
       const describeStart = (players) => {
         if (options.startMode === 'visible') {
-          const [{ visibleAt, playingAt }] = players;
-          if (visibleAt === null) return '–';
-          return playingAt === null ? 'waiting…' : seconds(Math.max(0, playingAt - visibleAt));
+          if (players.every(({ visibleAt }) => visibleAt === null)) return '–';
+          const waits = players.filter(({ visibleAt, playingAt }) => visibleAt !== null && playingAt !== null).map(({ visibleAt, playingAt }) => Math.max(0, playingAt - visibleAt));
+          if (waits.length < players.length) return players.length === 1 ? 'waiting…' : `${waits.length} of ${players.length} started`;
+          return players.length === 1 ? seconds(waits[0]) : `${seconds(Math.min(...waits))} to ${seconds(Math.max(...waits))}`;
         }
         const starts = players.map(({ playingAt }) => playingAt).filter((time) => time !== null);
         if (!starts.length) return '–';
@@ -83,12 +95,14 @@
         if (startedAt === null || isFinished) return;
         byId('clock').textContent = seconds(performance.now() - startedAt);
         summary.billed = network.seconds;
+        summary.delivered = network.delivered;
         summary.megabytes = network.bytes / 1e6;
         summary.segments = network.segments;
         summary.unknown = network.unknown;
         byId('billed').textContent = `${summary.billed.toFixed(0)} s`;
         byId('billed-bar').style.width = `${Math.min(100, (summary.billed / options.maxBilled) * 100)}%`;
-        byId('megabytes').textContent = `${summary.megabytes.toFixed(1)} MB downloaded`;
+        const tripled = summary.billed - summary.delivered > 0.5 ? ` · ${summary.delivered.toFixed(0)} s of video, above 1080p counts 3×` : '';
+        byId('megabytes').textContent = `${summary.megabytes.toFixed(1)} MB downloaded${tripled}`;
         if (!players) return;
         const playing = players.filter(({ state }) => state === 'playing').length;
         byId('state').textContent = players.length === 1 ? STATES[players[0].state] : `${playing} of ${players.length} playing`;
@@ -96,6 +110,7 @@
         byId('started').textContent = summary.started;
         const heights = players.map(({ height }) => (height ? `${height}p` : '–'));
         if (heights.some((height) => height !== '–')) summary.quality = heights.join(' · ');
+        summary.best = Math.max(summary.best, ...players.map(({ height }) => height));
         byId('quality').textContent = heights.join(' · ');
         summary.ahead = players.reduce((total, { ahead }) => total + ahead, 0);
         byId('ahead').textContent = `${summary.ahead.toFixed(0)} s`;
@@ -106,6 +121,7 @@
       window.setup = (given) => {
         options = given;
         document.body.style.setProperty('--accent', given.accent);
+        document.body.classList.toggle('desktop', given.layout === 'desktop');
         byId('tag').textContent = given.tag;
         byId('name').textContent = given.name;
         byId('started-label').textContent = given.startMode === 'visible' ? 'Started after scrolling into view' : 'Started playing after';

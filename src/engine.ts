@@ -18,6 +18,14 @@ const STALL_BUFFER_SECONDS = 0.5;
 /** Largest gap between the playhead and the start of the buffer that a not-yet-played video skips. */
 const START_GAP_SECONDS = 0.5;
 /**
+ * Share of the estimated bandwidth a rendition may use when a visitor is waiting for the first frame. At 0.4, a
+ * 5-second segment arrives within 2 seconds. A loop keeps its first rendition, so this trades sharpness for a
+ * quick start on slow connections.
+ */
+const QUICK_START_HEADROOM = 0.4;
+/** Chromium reports at most 10 Mbit/s. An estimate at that ceiling only says "fast", so it sets no start limit. */
+const UNLIMITED_ESTIMATE = 10_000_000;
+/**
  * In Chromium, hls.js works around a browser bug by discarding everything buffered after a re-appended segment. Its
  * loop repair (re-fetching a lower-quality opening segment after an upgrade) re-appends exactly that way, so there
  * it would cost a second download of the whole loop. Chromium keeps the mixed-quality loop instead.
@@ -36,6 +44,8 @@ export type EngineOptions = {
   box: () => { width: number; height: number };
   bufferSeconds: number;
   maxTier: number | null;
+  /** A visitor is waiting for the first frame: the element is on screen. */
+  isUrgent: () => boolean;
   maxLoopMegabytes: number;
   isLooping: boolean;
   /** Skip hls.js and let the browser play HLS itself. */
@@ -172,6 +182,15 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   };
 
   /**
+   * The start level on a connection of known speed. -1 lets hls.js take the best rendition the connection
+   * sustains. With a visitor waiting on a slow connection, a rendition must also download well ahead of real time.
+   */
+  const startLevelFor = (bandwidth: number): number => {
+    if (!options.isUrgent() || bandwidth >= UNLIMITED_ESTIMATE) return -1;
+    return hls.levels.reduce((best, level, index) => (index <= sizeCap && level.bitrate <= bandwidth * QUICK_START_HEADROOM ? index : best), 0);
+  };
+
+  /**
    * Settles the loop's rendition once the first segment has been downloaded and has measured the connection.
    * Runs before hls.js picks the second segment's level.
    *
@@ -283,7 +302,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     applyCap();
     // With a bandwidth estimate, let hls.js pick the start level from it. Without one, start at the playlist's
     // first rendition (Mux puts a middle one first), limited by the element's size.
-    hls.startLevel = knownBandwidth !== null ? -1 : Math.min(hls.firstLevel, sizeCap);
+    hls.startLevel = knownBandwidth !== null ? startLevelFor(knownBandwidth) : Math.min(hls.firstLevel, sizeCap);
     isManifestReady = true;
     startLoadIfReady();
   });

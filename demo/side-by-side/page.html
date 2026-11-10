@@ -12,11 +12,15 @@
       .slot > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
       mux-player { --controls: none; --media-object-fit: cover; }
       .hero { height: 560px; }
+      .big { height: 100vh; }
       .wide { aspect-ratio: 8 / 5; }
       .cinema { aspect-ratio: 16 / 9; }
       .label { position: absolute; inset: auto 16px 16px; height: auto; z-index: 1; color: #fff; font-weight: 700; font-size: 26px; line-height: 1.15; text-shadow: 0 1px 10px #000a; }
       main { padding: 24px 16px 900px; }
       h2 { margin: 28px 0 12px; font-size: 20px; }
+      /* Stays on screen while its section scrolls, so a still page of placeholders is not mistaken for a blank one. */
+      .pinned { position: sticky; top: 0; z-index: 2; margin: 0 -16px 12px; padding: 14px 16px; font-size: 17px; background: #fffffff2; border-bottom: 1px solid #e4e5ea; }
+      .pinned small { display: block; font-size: 13px; font-weight: 400; color: #6b6f7a; }
       .line { height: 12px; margin: 10px 0; border-radius: 6px; background: #e4e5ea; }
       .line.short { width: 60%; }
       .block { height: 220px; margin: 20px 0; border-radius: 12px; background: #f0f1f4; }
@@ -35,23 +39,32 @@
       const IDS = {
         hero: 'CIDxGTrmphIsrMcyG9848c3EwvVvoCHn',
         minute: '41n005I01cshC02vPeSunBhVOYGomfIUOd02',
+        fourK: 'J4hewLsYwGljp7i5zPXKCtub2xmcsxeW',
         short: 'goGuGfWk00LaymzN28ox44TAz00xOxea8i',
         loop: '5Tz902WgAavFoB025U5eNZ5fHubUk6tzwa',
         portrait: 'uzYE02PAHSMwU91m01CoQtM00xMZuLr1Tm3',
       };
       const lines = (count) => Array.from({ length: count }, (_, index) => `<div class="line${index % 3 === 2 ? ' short' : ''}"></div>`).join('');
+      const filler = `${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}`;
       const LAYOUTS = {
         hero: `
           <div class="slot hero" data-video="hero" data-priority><div class="label">Hero video<br />62 seconds</div></div>
-          <main><h2>Rest of the page</h2>${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}</main>`,
+          <main><h2 class="pinned">Rest of the page<small>The hero video is above, at the top of the page.</small></h2>${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}</main>`,
         below: `
-          <main><h2>Top of the page</h2>${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}
-          <h2>Video, three screens down</h2><div class="slot cinema rounded" data-video="short"></div>${lines(6)}</main>`,
+          <main><h2 class="pinned">Top of the page<small>A video sits three screens further down.</small></h2>${filler}
+          <h2>Video, three screens down</h2><div class="slot cinema rounded" data-video="short" data-target></div>${lines(6)}</main>`,
+        cardsBelow: `
+          <main><h2 class="pinned">Top of the page<small>Four card videos sit three screens further down.</small></h2>${filler}
+          <h2>Four card videos</h2><div class="cards" data-target>
+            <div class="slot" data-video="short"></div><div class="slot" data-video="loop"></div>
+            <div class="slot" data-video="portrait"></div><div class="slot" data-video="minute"></div>
+          </div>${lines(6)}</main>`,
         cards: `
           <main><h2>Four card videos</h2><div class="cards">
             <div class="slot" data-video="short"></div><div class="slot" data-video="loop"></div>
             <div class="slot" data-video="portrait"></div><div class="slot" data-video="minute"></div>
           </div>${lines(6)}</main>`,
+        big: `<div class="slot big" data-video="fourK" data-priority><div class="label">Full-screen hero, 4K source</div></div><main><h2>Rest of the page</h2>${lines(6)}</main>`,
         loop: `
           <div class="slot wide" data-video="loop" data-priority><div class="label">26-second loop</div></div>
           <main><h2>Rest of the page</h2>${lines(6)}<div class="block"></div>${lines(6)}</main>`,

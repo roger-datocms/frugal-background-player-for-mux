@@ -327,6 +327,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       box: () => ({ width: host.clientWidth, height: host.clientHeight }),
       bufferSeconds: options.bufferSeconds,
       maxTier: options.maxTier,
+      isUrgent: () => isVisible || (options.isPriority && !hasObserved),
       maxLoopMegabytes: options.maxLoopMegabytes,
       isLooping: options.isLooping,
       isNativeForced,

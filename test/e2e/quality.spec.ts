@@ -29,6 +29,29 @@ test('with a known slow connection, starts low and never upgrades inside the loo
   expect((await snapshot(page, id)).stats).toMatchObject({ height: 270, capHeight: 1080 });
 });
 
+test('on a moderate connection, a visible video starts one rendition lower to start quickly', async ({ page }) => {
+  await openPage(page, { bandwidth: 2_000_000 });
+  const segments = trackSegments(page);
+  const id = await addVideo(page, { src: FIXTURES.loop30 }, { style: 'width: 1200px; height: 675px;' });
+  await waitForState(page, id, 'playing');
+  const { stats } = await snapshot(page, id);
+  test.skip(stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+  // The 1080p rendition (1.1 Mbit/s) plays on 2 Mbit/s, but its first segment would take over half its length.
+  await waitForTime(page, id, 8);
+  expect(renditionsOf(segments)).toEqual(['v1']);
+});
+
+test('on a moderate connection, an off-screen preload takes the rendition the box needs', async ({ page }) => {
+  await openPage(page, { bandwidth: 2_000_000 });
+  const segments = trackSegments(page);
+  const id = await addVideo(page, { src: FIXTURES.loop30 }, { top: VIEWPORT_HEIGHT * 2, style: 'width: 1200px; height: 675px;' });
+  await waitForState(page, id, 'paused');
+  const { stats } = await snapshot(page, id);
+  test.skip(stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+  await expect.poll(() => segments.length).toBeGreaterThan(0);
+  expect(renditionsOf(segments)).toEqual(['v2']);
+});
+
 test('with an unknown connection, restarts a preload at the better rendition before anything played', async ({ page }) => {
   await openPage(page, { bandwidth: 'unknown' });
   const segments = trackSegments(page);

@@ -30,7 +30,9 @@ Streaming time billed, and megabytes downloaded, for the same public Mux videos.
 | A 62 s video sits five screens down; the visitor never scrolls | 5 s billed (0.3 MB) | 0 s billed (0 MB) |
 | A 26 s loop plays for 80 s (three passes) | 53 s billed (15.9 MB) | 26 s billed (5.1 MB) |
 
-**Billed** is the streaming time: the seconds of video that Mux delivers, watched or not. DatoCMS bills that time. The script adds up the duration of each segment the page fetched. Megabytes are what the visitor's connection carries; a lower rendition saves megabytes, not streaming time.
+**Billed** is the streaming time: the seconds of video that Mux delivers, watched or not. DatoCMS bills that time, and counts seconds above 1080p three times. The script adds up the duration of each segment the page fetched; nobody has compared it with Mux's own delivery report yet. Megabytes are what the visitor's connection carries; up to 1080p, a lower rendition saves megabytes, not streaming time.
+
+**4K sources.** The element stops at 1080p unless `max-resolution` says otherwise. On a 1920×1080 page at 2× with a 4K source and a fast connection, Mux Player climbed to 2160p within seconds: 164 s billed after 30 s, against 40 s for this element (`npm run demo-video -- --only fourK`).
 
 Conditions: Chromium 153, 2× screen, 640 px wide element, browser cache disabled, 10 November 2026. Run `npm run compare` to repeat it.
 
@@ -213,6 +215,7 @@ A separate smoke test renders the tag from React 18, React 19 and Vue 3 without 
 
 1. It takes a bandwidth estimate that costs no video bytes: what another player on the page measured, what a player on the previous page measured (`sessionStorage`), or what the browser reports (Chromium).
 2. With an estimate, it starts at the matching rendition and never switches up inside the loop. It can still switch down if the connection degrades. Two exceptions: the element grows, or the loop is too large to keep (quality then follows the connection).
+   - **Quick start.** When the video is on screen and the estimate is below 10 Mbit/s, the rendition may use at most 40% of it. A 5-second segment then arrives within 2 seconds. On "Fast 4G", a hero starts at 720p instead of 1080p, in 2.8 s instead of 4.4 s. An off-screen preload has time, so it takes the rendition the box needs.
 3. Without one, it starts at the playlist's first rendition. If the first segment arrives fast and playback has not started, it restarts the preload at the better rendition. If playback has started, it switches up for the remaining segments.
 
 **Loop.** hls.js normally drops video more than a set time behind the playhead; Mux Player sets that to 30 seconds. The element keeps the whole loop when it fits in `max-loop-memory`. When the loop is complete, it stops the hls.js loader, so no request can follow. If the browser evicts part of the buffer under memory pressure, playback stalls briefly and the loader restarts.
@@ -246,7 +249,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 
 | Browser | Engine used | How it was tested |
 |---|---|---|
-| Chromium 153 | hls.js | 46 automated browser tests, plus 8 against real Mux streams |
+| Chromium 153 | hls.js | 48 automated browser tests, plus 8 against real Mux streams |
 | Firefox (Playwright build) | hls.js | The same tests |
 | WebKit (Playwright build, macOS) | hls.js | The same tests |
 | Chromium as a Pixel 7, WebKit as an iPhone 15 | hls.js | 5 tests with a phone's screen size, pixel density and touch input. These are desktop engines, not phones. |
@@ -268,6 +271,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 - **Content Security Policy:** allow `worker-src blob:` and `media-src blob:` for hls.js, and `connect-src` and `img-src` for `stream.mux.com`, `*.mux.com` and `image.mux.com`.
 - **Battery:** on phones, hls.js converts MPEG-TS segments in JavaScript. The cost is not measured yet.
 - **Billing:** Mux counts every second of video it delivers, watched or not, and DatoCMS bills that as streaming time. This element lowers what it delivers; it can't make an autoplaying video free.
+- **Coming back after an unload:** a player that was destroyed downloads its video again. The browser cache serves it only when Mux answers from the same CDN as before; in one test Mux switched CDN, and 15 seconds were billed twice.
 
 ## Development
 
