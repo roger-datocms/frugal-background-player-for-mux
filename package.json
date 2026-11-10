@@ -38,7 +38,8 @@
     "fixtures": "bash scripts/make-fixtures.sh",
     "demo": "npm run build && node test/server.mjs --open",
     "prepare": "npm run build",
-    "test:safari": "npm run build && node test/safari/run.mjs",
+    "test:safari": "npm run build && node test/browsers/run.mjs",
+    "test:firefox": "npm run build && node test/browsers/run.mjs --browser firefox",
     "test:frameworks": "node test/frameworks/run.mjs",
     "compare": "npm run build && node scripts/compare.mjs"
   },

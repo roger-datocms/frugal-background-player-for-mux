@@ -1,18 +1,23 @@
 #!/usr/bin/env node
-// Checks the element in real Safari (macOS), or in iOS Simulator Safari with --ios. Playwright's WebKit is not
-// Safari: it lacks Safari's media stack details, so this script drives the real browser through safaridriver.
+// Checks the element in the browsers people really use, through WebDriver. Playwright's WebKit and Firefox are
+// patched builds without the real browsers' media stacks, so this script drives the installed browsers.
 //
-//   node test/safari/run.mjs [--ios] [--udid <simulator>]
+//   node test/browsers/run.mjs                              Safari on macOS
+//   node test/browsers/run.mjs --ios [--udid <simulator>]   Safari in the iOS Simulator
+//   node test/browsers/run.mjs --browser firefox [--headed] Firefox on macOS (headless unless --headed)
 //
-// One-time setup: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow remote
-// automation. --ios also needs Xcode with an iOS Simulator runtime. Keep the Safari window visible while it runs:
-// Safari suspends video in hidden windows.
+// One-time setup for Safari: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow
+// remote automation. --ios also needs Xcode with an iOS Simulator runtime. Keep the Safari window visible while it
+// runs: Safari suspends video in hidden windows.
+// One-time setup for Firefox: install Firefox and geckodriver (`brew install geckodriver`).
 // Exit code 0 when every check passes, 1 otherwise.
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const isIos = args.includes('--ios');
+const browser = args.includes('--browser') ? args[args.indexOf('--browser') + 1] : 'safari';
+if (!['safari', 'firefox'].includes(browser)) throw new Error(`Unknown browser "${browser}": use safari or firefox.`);
 const PORT = 4173;
 const DRIVER_PORT = 4723 + Math.floor(Math.random() * 500);
 const XCODE = '/Applications/Xcode.app/Contents/Developer';
@@ -39,7 +44,7 @@ const pickSimulator = () => {
 };
 
 const server = spawn(process.execPath, [fileURLToPath(new URL('../server.mjs', import.meta.url))], { stdio: 'ignore', env: { ...process.env, PORT: String(PORT) } });
-const driver = spawn('safaridriver', ['-p', String(DRIVER_PORT)], { stdio: 'ignore' });
+const driver = browser === 'firefox' ? spawn('geckodriver', ['--port', String(DRIVER_PORT)], { stdio: 'ignore' }) : spawn('safaridriver', ['-p', String(DRIVER_PORT)], { stdio: 'ignore' });
 const call = async (method, path, body) => {
   const response = await fetch(`http://localhost:${DRIVER_PORT}${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
   const { value } = await response.json();
@@ -63,7 +68,13 @@ try {
     await wait(300);
   }
   const device = isIos ? pickSimulator() : null;
-  const capabilities = device ? { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': device.udid } : { browserName: 'safari' };
+  const firefoxOptions = { args: args.includes('--headed') ? [] : ['-headless'] };
+  const capabilities =
+    browser === 'firefox'
+      ? { browserName: 'firefox', 'moz:firefoxOptions': firefoxOptions }
+      : device
+        ? { browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': device.udid }
+        : { browserName: 'safari' };
   session = await call('POST', '/session', { capabilities: { alwaysMatch: capabilities } });
   const base = `/session/${session.sessionId}`;
   const run = (script, scriptArgs = []) => call('POST', `${base}/execute/sync`, { script, args: scriptArgs });
@@ -142,7 +153,8 @@ try {
 } catch (error) {
   failures += 1;
   console.error(error.message);
-  if (!session) console.error('Enable remote automation: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow remote automation.');
+  if (!session && browser === 'safari') console.error('Enable remote automation: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow remote automation.');
+  if (!session && browser === 'firefox') console.error('Install Firefox and geckodriver (`brew install geckodriver`).');
 } finally {
   if (session) await call('DELETE', `/session/${session.sessionId}`).catch(() => {});
   driver.kill();
