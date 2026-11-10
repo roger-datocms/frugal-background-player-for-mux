@@ -26,4 +26,4 @@ jobs:
       - run: npm run test:unit
       - run: npm run build
       # WebKit on Linux has no HLS-capable media stack; run it locally on macOS with `npm test`.
-      - run: npx playwright test --grep-invert @mux --project=chromium --project=firefox
+      - run: npx playwright test --grep-invert @mux --project=chromium --project=firefox --project=mobile-chrome

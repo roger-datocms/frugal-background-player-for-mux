@@ -159,14 +159,41 @@ smarter-background-video:state(playing) { outline: 2px solid lime; }
 
 Use the tag directly. It takes only string and boolean attributes, so no wrapper is needed.
 
-- **React 19, Svelte, Astro, plain HTML:** nothing to configure.
-- **React 18:** works. Listen to `statechange` with a ref and `addEventListener`.
-- **Vue:** tell the compiler it is a custom element: `compilerOptions.isCustomElement = (tag) => tag === 'smarter-background-video'`.
+- **Svelte, Astro, plain HTML:** nothing to configure.
+- **React:** attributes work in React 18 and 19. For events, add the listener through a ref (below).
+- **Vue:** tell the compiler it is a custom element: `compilerOptions.isCustomElement = (tag) => tag === 'smarter-background-video'`. In Nuxt, set it under `vue.compilerOptions` and import the package from a `.client` plugin.
 - **Server-side rendering:** importing the package in Node is safe; it registers nothing there. The import that registers the element must also run in the browser. In Next.js, import it from a client component.
-- **Hydration:** the element changes only its own shadow tree, never its children or attributes.
+- **Hydration:** the element changes only its own shadow tree, never its children or attributes. Next.js, Nuxt and SvelteKit report no hydration mismatch.
+- **Events after server rendering:** the element can change state before your listener exists. Read `element.state` once when you add the listener.
+
+React 19 accepts `onstatechange={...}` on the tag, but only for tags it creates in the browser. On a server-rendered tag (Next.js), React 19.3 attaches that listener at the first re-render, so it misses earlier events ([react#35446](https://github.com/react/react/issues/35446)). A ref works in every case:
+
+```jsx
+const hero = useRef(null);
+useEffect(() => {
+  const element = hero.current;
+  const onStateChange = (event) => setState(event.detail.state);
+  setState(element.state);
+  element.addEventListener('statechange', onStateChange);
+  return () => element.removeEventListener('statechange', onStateChange);
+}, []);
+
+return <smarter-background-video ref={hero} playback-id="YOUR_PLAYBACK_ID" paused={isPaused} />;
+```
 - **TypeScript:** `SmarterBackgroundVideoElement` types the element. Call `defineSmarterBackgroundVideo('my-tag')` from `mux-smarter-background-video-player/element` to choose another tag name.
 
-A smoke test renders the tag from React 18, React 19 and Vue 3 in all three browser engines. Svelte, Astro and server-side hydration are not tested yet.
+`npm run test:frameworks` builds a small app in each framework, installs this package into it as npm would, and checks it in Chromium, Firefox and WebKit:
+
+| App | Versions tested | Result |
+|---|---|---|
+| Next.js, App Router | Next.js 16.4, React 19.3 | All checks pass, with the ref listener above |
+| Nuxt | Nuxt 4.5, Vue 3.5 | All checks pass |
+| SvelteKit | SvelteKit 3.1, Svelte 5.57 | All checks pass |
+| Astro, with client-side navigation | Astro 7.4 | All checks pass |
+
+Each app is checked for: server-rendered tags, playback after hydration, intact child content, a preload below the fold, a `statechange` listener, a bound `paused` attribute, no downloads after navigating away, playback after navigating back, a clean console, and no hydration mismatch on the dev server.
+
+A separate smoke test renders the tag from React 18, React 19 and Vue 3 without a server.
 
 ## How it works
 
@@ -220,9 +247,10 @@ If a page uses both this element and Mux Player through a bundler, both import t
 | Chromium 153 | hls.js | 43 automated browser tests, plus 8 against real Mux streams |
 | Firefox (Playwright build) | hls.js | The same tests |
 | WebKit (Playwright build, macOS) | hls.js | The same tests |
-| Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 9 checks pass |
-| Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | Plays through the fallback. That simulator's ManagedMediaSource reports no codecs. |
-| Safari 27, macOS | hls.js | `npm run test:safari`: 9 checks pass. The window must be visible. |
+| Chromium as a Pixel 7, WebKit as an iPhone 15 | hls.js | 5 tests with a phone's screen size, pixel density and touch input. These are desktop engines, not phones. |
+| Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 8 checks pass |
+| Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | `npm run test:safari -- --ios --udid <id>`: 5 checks pass (plays, pauses, unloads); the 4 hls.js-only checks don't apply. That simulator's ManagedMediaSource reports no codecs. |
+| Safari 27, macOS | hls.js | `npm run test:safari`: 8 checks pass. The window must be visible. |
 | Real iPhones and Android phones | | Not tested yet |
 
 ## Limits
@@ -240,8 +268,9 @@ If a page uses both this element and Mux Player through a bundler, both import t
 
 ```sh
 npm install          # also builds dist/
-npm test             # type check, unit tests, browser tests in Chromium, Firefox and WebKit
+npm test             # type check, unit tests, browser tests in Chromium, Firefox and WebKit, phone profiles
 npm run test:mux     # browser tests against real Mux streams (needs the network)
+npm run test:frameworks  # Next.js, Nuxt, SvelteKit and Astro apps (needs the network; installs each framework)
 npm run test:safari  # real Safari on macOS; add `-- --ios` for the iOS Simulator
 npm run compare      # the byte comparison with Mux Player
 npm run demo         # demo page with live figures

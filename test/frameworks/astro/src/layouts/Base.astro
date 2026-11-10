@@ -1,0 +1,22 @@
+---
+import { ClientRouter } from 'astro:transitions';
+
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <!-- Client-side navigation swaps the page's DOM, so elements disconnect and connect without a reload. -->
+    <ClientRouter />
+  </head>
+  <body>
+    <slot />
+    <script>
+      import 'mux-smarter-background-video-player';
+    </script>
+  </body>
+</html>

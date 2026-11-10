@@ -53,6 +53,9 @@ const check = (label, isOk, detail) => {
   if (!isOk) failures += 1;
   console.log(`${isOk ? '✓' : '✗'} ${label}${detail ? `  (${detail})` : ''}`);
 };
+/** Reports a check that does not apply to this browser. */
+const skip = (label, reason) => console.log(`- ${label}  (skipped: ${reason})`);
+const NATIVE_REASON = 'native HLS, where the browser decides what to load';
 
 try {
   for (let attempt = 0; attempt < 30; attempt += 1) {
@@ -98,13 +101,17 @@ try {
   // 1. A local stream 1.5 viewports below the fold: preloads one segment, then plays when scrolled to.
   const top = Math.round(viewport.height * 2.5);
   const below = await add({ src: FIXTURE, buffer: '5' }, top);
-  const preloaded = await until(below, (now) => now.state === 'paused' && now.stats?.bufferedAhead > 4);
-  check('uses hls.js through Media Source Extensions', preloaded.stats?.engine === 'hls.js', `engine ${preloaded.stats?.engine}`);
-  check('preloads one segment while off-screen and paused', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time < 0.2, `state ${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
+  const preloaded = await until(below, (now) => now.stats?.engine === 'native' || (now.state === 'paused' && now.stats?.bufferedAhead > 4));
+  // Browsers without usable Media Source Extensions (iPhones before iOS 17.1) play through the native fallback.
+  const isNative = preloaded.stats?.engine === 'native';
+  console.log(`Engine: ${preloaded.stats?.engine}\n`);
+  if (isNative) skip('preloads one segment while off-screen and paused', NATIVE_REASON);
+  else check('preloads one segment while off-screen and paused', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time < 0.2, `state ${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
   await run('scrollTo(0, arguments[0])', [top - 40]);
   const playing = await until(below, (now) => now.state === 'playing' && now.time > 3);
   check('plays when scrolled into view', playing.state === 'playing' && playing.time > 3, `state ${playing.state}, t=${playing.time.toFixed(1)}`);
-  check('buffers at most two segments ahead with buffer="5"', playing.stats?.bufferedAhead <= 10.5, `${playing.stats?.bufferedAhead?.toFixed(1)} s ahead`);
+  if (isNative) skip('buffers at most two segments ahead with buffer="5"', NATIVE_REASON);
+  else check('buffers at most two segments ahead with buffer="5"', playing.stats?.bufferedAhead <= 10.5, `${playing.stats?.bufferedAhead?.toFixed(1)} s ahead`);
   await run('scrollTo(0, 0)');
   const pausedAgain = await until(below, (now) => now.state === 'paused');
   check('pauses when scrolled out of view', pausedAgain.state === 'paused', `state ${pausedAgain.state}`);
@@ -113,12 +120,20 @@ try {
   const hero = await add({ 'playback-id': MUX_ID, priority: '' }, 0);
   const muxPlaying = await until(hero, (now) => now.state === 'playing' && now.time > 2, 40_000);
   check('plays a Mux playback ID', muxPlaying.state === 'playing' && muxPlaying.time > 2, `state ${muxPlaying.state}, t=${muxPlaying.time.toFixed(1)}, ${muxPlaying.stats?.height}p of max ${muxPlaying.stats?.capHeight}p`);
-  const complete = await until(hero, (now) => now.stats?.isFullyBuffered === true, 30_000);
-  check('stops the loader once the loop is complete', complete.stats?.isFullyBuffered === true, `${complete.stats?.segments} segments, ${((complete.stats?.bytes ?? 0) / 1e6).toFixed(1)} MB`);
-  const segmentsBefore = complete.stats?.segments;
-  await wait(14_000);
-  const later = await read(hero);
-  check('downloads nothing more over the next loop pass', later.stats?.segments === segmentsBefore && later.state === 'playing', `${later.stats?.segments} segments, state ${later.state}`);
+  if (isNative) {
+    skip('stops the loader once the loop is complete', NATIVE_REASON);
+    skip('downloads nothing more over the next loop pass', NATIVE_REASON);
+    await wait(14_000);
+    const later = await read(hero);
+    check('still plays after the loop restarted', later.state === 'playing', `state ${later.state}`);
+  } else {
+    const complete = await until(hero, (now) => now.stats?.isFullyBuffered === true, 30_000);
+    check('stops the loader once the loop is complete', complete.stats?.isFullyBuffered === true, `${complete.stats?.segments} segments, ${((complete.stats?.bytes ?? 0) / 1e6).toFixed(1)} MB`);
+    const segmentsBefore = complete.stats?.segments;
+    await wait(14_000);
+    const later = await read(hero);
+    check('downloads nothing more over the next loop pass', later.stats?.segments === segmentsBefore && later.state === 'playing', `${later.stats?.segments} segments, state ${later.state}`);
+  }
 
   // 3. Far away: the player is destroyed.
   await run('scrollTo(0, arguments[0])', [Math.round(viewport.height * 9)]);

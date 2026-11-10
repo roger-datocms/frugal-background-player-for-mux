@@ -5,3 +5,10 @@ playwright-report
 .DS_Store
 test/fixtures/*/
 test/fixtures/poster.jpg
+.next
+.nuxt
+.output
+.svelte-kit
+.astro
+test/frameworks/*/build
+next-env.d.ts

@@ -39,6 +39,7 @@
     "demo": "npm run build && node test/server.mjs --open",
     "prepare": "npm run build",
     "test:safari": "npm run build && node test/safari/run.mjs",
+    "test:frameworks": "node test/frameworks/run.mjs",
     "compare": "npm run build && node scripts/compare.mjs"
   },
   "dependencies": {

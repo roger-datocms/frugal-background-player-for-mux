@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
+const MOBILE_SPEC = /mobile\.spec\.ts/;
 
 export default defineConfig({
   testDir: 'test/e2e',
@@ -21,8 +22,11 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 720 } } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 720 } } },
+    { name: 'chromium', testIgnore: MOBILE_SPEC, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } } },
+    { name: 'firefox', testIgnore: MOBILE_SPEC, use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 720 } } },
+    { name: 'webkit', testIgnore: MOBILE_SPEC, use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 720 } } },
+    // Phone screens, pixel density, touch and user agent on the desktop engines; not real phones.
+    { name: 'mobile-chrome', testMatch: MOBILE_SPEC, use: { ...devices['Pixel 7'] } },
+    { name: 'mobile-safari', testMatch: MOBILE_SPEC, use: { ...devices['iPhone 15'] } },
   ],
 });

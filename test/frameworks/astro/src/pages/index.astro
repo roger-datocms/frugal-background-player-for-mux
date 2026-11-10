@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+---
+
+<Base title="Astro">
+  <main>
+    <h1>Astro</h1>
+    <a id="to-other" href="/other">Other page</a>
+    <button id="toggle">Toggle</button>
+    <output id="states"></output>
+    <smarter-background-video id="hero" playback-id="goGuGfWk00LaymzN28ox44TAz00xOxea8i" priority style="display: block; width: 100%; aspect-ratio: 16 / 9">
+      <p id="overlay">Overlay text</p>
+    </smarter-background-video>
+    <div style="height: 120vh"></div>
+    <smarter-background-video id="below" playback-id="5Tz902WgAavFoB025U5eNZ5fHubUk6tzwa" style="display: block; width: 100%; aspect-ratio: 16 / 9"></smarter-background-video>
+  </main>
+  <script>
+    // Module scripts run once; this event fires after every client-side navigation.
+    document.addEventListener('astro:page-load', () => {
+      const hero = document.getElementById('hero');
+      const states = document.getElementById('states');
+      if (!hero || !states) return;
+      hero.addEventListener('statechange', (event) => {
+        states.textContent += ` ${(event as CustomEvent).detail.state}`;
+      });
+      document.getElementById('toggle')?.addEventListener('click', () => hero.toggleAttribute('paused'));
+    });
+  </script>
+</Base>
