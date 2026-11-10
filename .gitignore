@@ -12,3 +12,5 @@ test/fixtures/poster.jpg
 .astro
 test/frameworks/*/build
 next-env.d.ts
+# Written by `next dev` on every run
+test/frameworks/next/AGENTS.md
