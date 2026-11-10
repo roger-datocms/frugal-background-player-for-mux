@@ -43,6 +43,8 @@ const OBSERVER_ATTRIBUTES = ['mount-margin', 'unload-margin', 'play-threshold'];
 const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload'];
 /** Visibility is re-evaluated at each of these shares, so any `play-threshold` is noticed within 5%. */
 const VISIBILITY_STEPS = Array.from({ length: 21 }, (_, index) => index / 20);
+/** After a failure, the element tries again by itself after these delays, then waits for the page or the visitor. */
+const FAILURE_RETRY_DELAYS_MS = [5000, 30_000];
 
 let nextId = 1;
 
@@ -81,8 +83,12 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   // Failure handling.
   let hasFailed = false;
   let isNativeForced = false;
+  let failures = 0;
+  let failureRetryTimer: ReturnType<typeof setTimeout> | undefined;
 
   let detectedRatio: { width: number; height: number } | null = null;
+  /** Element width the current poster was requested for. */
+  let posterWidth = 0;
   let observers: { disconnect: () => void }[] = [];
   let resizeFrame = 0;
   let pendingRefresh: Set<string> | null = null;
@@ -108,6 +114,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     sizer.className = 'sizer';
     sizer.hidden = true;
     poster.alt = '';
+    poster.draggable = false;
     poster.decoding = 'async';
     poster.hidden = true;
     poster.setAttribute('part', 'poster');
@@ -135,10 +142,11 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   };
 
   const updatePoster = (): void => {
+    posterWidth = host.clientWidth || 640;
     const url =
       options.poster === 'none' || !options.source
         ? null
-        : (options.poster ?? posterUrl(options.source, host.clientWidth || 640, Math.min(globalThis.devicePixelRatio || 1, MAX_DPR)));
+        : (options.poster ?? posterUrl(options.source, posterWidth, Math.min(globalThis.devicePixelRatio || 1, MAX_DPR)));
     if (!url) {
       poster.hidden = true;
       poster.removeAttribute('src');
@@ -158,11 +166,14 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (isBlocked) return 'blocked';
     if (video.ended && !options.isLooping) return 'ended';
     if (isPlayingNow) return 'playing';
-    return hasFirstFrame && !wantedPlay ? 'paused' : 'loading';
+    if (wantedPlay) return 'loading';
+    // With preload="none" nothing loads until playback is wanted, so the player just waits.
+    return hasFirstFrame || options.preload === 'none' ? 'paused' : 'loading';
   };
 
   const syncState = (): void => {
-    const next = computeState();
+    // A disconnected element has no player, whatever the other flags say.
+    const next = isConnected ? computeState() : 'idle';
     if (next === currentState) return;
     const previous = currentState;
     currentState = next;
@@ -183,13 +194,16 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   };
 
   const retryAfterGesture = (): void => {
+    stopWaitingForGesture();
     isBlocked = false;
     update();
   };
 
+  /** Events that count as a user gesture for autoplay; WebKit grants it on release, not on touch start. */
+  const GESTURES = ['pointerup', 'touchend', 'click', 'keydown'] as const;
+
   const stopWaitingForGesture = (): void => {
-    document.removeEventListener('pointerdown', retryAfterGesture, true);
-    document.removeEventListener('keydown', retryAfterGesture, true);
+    GESTURES.forEach((type) => document.removeEventListener(type, retryAfterGesture, true));
   };
 
   const tryPlay = async (target: HTMLVideoElement): Promise<void> => {
@@ -200,8 +214,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       if (target !== video || (error as DOMException).name !== 'NotAllowedError') return;
       isBlocked = true;
       log('autoplay refused; waiting for a tap or key press');
-      document.addEventListener('pointerdown', retryAfterGesture, { capture: true, once: true, passive: true });
-      document.addEventListener('keydown', retryAfterGesture, { capture: true, once: true, passive: true });
+      GESTURES.forEach((type) => document.addEventListener(type, retryAfterGesture, { capture: true, passive: true }));
       syncState();
     }
   };
@@ -234,6 +247,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     );
     element.addEventListener('loadeddata', () => {
       if (!isCurrent()) return;
+      failures = 0;
       hasFirstFrame = true;
       element.toggleAttribute('data-shown', true);
       syncState();
@@ -273,11 +287,25 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     wantedPlay = false;
   };
 
+  /** Forgets an earlier failure, so the next update() may mount again. */
+  const clearFailure = (): void => {
+    clearTimeout(failureRetryTimer);
+    hasFailed = false;
+  };
+
   const fail = (reason: string): void => {
     log('failed:', reason);
     unmount();
     hasFailed = true;
     host.dispatchEvent(new CustomEvent('error', { detail: { reason } }));
+    const retryDelay = FAILURE_RETRY_DELAYS_MS[failures];
+    failures += 1;
+    if (retryDelay !== undefined) {
+      failureRetryTimer = setTimeout(() => {
+        clearFailure();
+        update();
+      }, retryDelay);
+    }
     syncState();
   };
 
@@ -326,7 +354,11 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (HlsClass?.isSupported()) created = createHlsEngine(HlsClass, engineOptions, events);
     else if (canPlayNativeHls(element)) created = createNativeEngine(engineOptions, events);
     if (!created) {
-      fail('This browser can play HLS neither through Media Source Extensions nor natively.');
+      fail(
+        HlsClass === null && !isNativeForced
+          ? 'hls.js could not be loaded, and this browser cannot play HLS natively.'
+          : 'This browser can play HLS neither through Media Source Extensions nor natively.',
+      );
       return;
     }
     engine = created;
@@ -346,7 +378,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (video && (!canMount || !isWithinUnloadZone)) {
       log('unmounting');
       unmount();
-    } else if (!video && canMount && (isNear || (options.isPriority && !hasObserved))) {
+    } else if (!video && canMount && isWithinUnloadZone && (isNear || (options.isPriority && !hasObserved))) {
       void mount();
     }
 
@@ -360,8 +392,11 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
         releasePreloadSlot?.();
         releasePreloadSlot = null;
         if (video.paused && !isBlocked) void tryPlay(video);
-      } else if (!video.paused) {
-        video.pause();
+      } else {
+        // Nothing wants to play any more, so there is nothing left to unblock.
+        isBlocked = false;
+        stopWaitingForGesture();
+        if (!video.paused) video.pause();
       }
     }
     syncState();
@@ -390,13 +425,18 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     };
     const resizeObserver = new ResizeObserver(() => {
       cancelAnimationFrame(resizeFrame);
-      resizeFrame = requestAnimationFrame(() => engine?.resize());
+      resizeFrame = requestAnimationFrame(() => {
+        updateSizer();
+        // A poster fetched for a much narrower layout (portrait phone, late layout) would look soft now.
+        if (host.clientWidth > posterWidth * 1.5) updatePoster();
+        engine?.resize();
+      });
     });
     resizeObserver.observe(host);
     observers = [
       watch({ rootMargin: options.mountMargin }, (entry) => {
         // Coming back near is a fresh chance after a failure.
-        if (entry.isIntersecting && !isNear) hasFailed = false;
+        if (entry.isIntersecting && !isNear) clearFailure();
         hasObserved = true;
         isNear = entry.isIntersecting;
       }),
@@ -412,7 +452,15 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
 
   const onOnline = (): void => {
     if (!hasFailed) return;
-    hasFailed = false;
+    clearFailure();
+    update();
+  };
+
+  /** A page restored from the back/forward cache can hold a dead media pipeline: start the player afresh. */
+  const onPageShow = (event: PageTransitionEvent): void => {
+    if (!event.persisted) return;
+    clearFailure();
+    unmount();
     update();
   };
 
@@ -424,7 +472,8 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     options = readOptions((name) => host.getAttribute(name));
     const has = (names: readonly string[]): boolean => names.some((name) => changed.has(name));
     if (has(SOURCE_ATTRIBUTES)) {
-      hasFailed = false;
+      clearFailure();
+      failures = 0;
       isNativeForced = false;
       detectedRatio = null;
     }
@@ -442,6 +491,10 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       if (isConnected) return;
       isConnected = true;
       options = readOptions((name) => host.getAttribute(name));
+      // Attributes may have changed while detached, so start from a clean slate.
+      failures = 0;
+      isNativeForced = false;
+      detectedRatio = null;
       hasObserved = false;
       isNear = false;
       isWithinUnloadZone = true;
@@ -451,6 +504,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       observe();
       document.addEventListener('visibilitychange', update);
       globalThis.addEventListener('online', onOnline);
+      globalThis.addEventListener('pageshow', onPageShow);
       reducedMotionQuery?.addEventListener('change', update);
       connection?.addEventListener('change', update);
       update();
@@ -464,10 +518,11 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       cancelAnimationFrame(resizeFrame);
       document.removeEventListener('visibilitychange', update);
       globalThis.removeEventListener('online', onOnline);
+      globalThis.removeEventListener('pageshow', onPageShow);
       reducedMotionQuery?.removeEventListener('change', update);
       connection?.removeEventListener('change', update);
-      hasFailed = false;
-      currentState = 'idle';
+      clearFailure();
+      syncState();
     },
     attributeChanged: (name) => {
       if (!isConnected) return;

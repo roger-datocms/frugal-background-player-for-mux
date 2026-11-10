@@ -89,7 +89,11 @@ const servedDpr = (): number => Math.min(globalThis.devicePixelRatio || 1, MAX_D
 /** True when the browser can play HLS without hls.js (Safari, and Chrome on some platforms). */
 export const canPlayNativeHls = (video: HTMLVideoElement): boolean => video.canPlayType('application/vnd.apple.mpegurl') !== '';
 
-/** Loads hls.js on first use, so pages pay for it only when a video comes near. */
+/**
+ * Loads hls.js on first use, so pages pay for it only when a video comes near.
+ *
+ * @returns null when the script could not be loaded (offline, blocked); a later call tries again
+ */
 export const loadHls = async (): Promise<HlsStatic | null> => {
   try {
     return (await import('hls.js')).default;
@@ -129,6 +133,10 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   let wantsLoad = false;
   let hasStartedLoad = false;
   let isLoaderStopped = false;
+  /** hls.js has appended the last segment. Without this, a tail shorter than the gap tolerance could be skipped. */
+  let hasReachedEnd = false;
+  /** Level each segment was last buffered at, by sequence number. */
+  const levelOfSegment = new Map<number, number>();
   let keepsLoop = false;
   let hasPreloaded = false;
   let isPlaying = false;
@@ -193,6 +201,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     if (isPlaying || !video.paused || video.currentTime !== 0) return false;
     events.log(`connection allows level ${upgradeCeiling}; restarting the preload there`);
     isRestartingAtLevel = true;
+    levelOfSegment.clear();
     // Setting currentLevel drops the buffer and reloads at that level.
     hls.currentLevel = upgradeCeiling;
     return true;
@@ -204,9 +213,15 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     hls.startLoad(-1);
   };
 
+  /**
+   * True when hls.js may still want to re-fetch part of the loop: outside Chromium, it replaces a lower-quality
+   * opening segment after an upgrade, which needs the loader. Chromium keeps the mixed loop (see isChromium).
+   */
+  const isRepairPending = (): boolean => !isChromium() && new Set(levelOfSegment.values()).size > 1;
+
   /** A looping video that is complete in memory needs no loader: stopping it guarantees zero further requests. */
   const stopLoaderWhenComplete = (): void => {
-    if (!keepsLoop || isLoaderStopped || !isFullyBuffered(video.buffered, video.duration)) return;
+    if (!keepsLoop || isLoaderStopped || !hasReachedEnd || isRepairPending() || !isFullyBuffered(video.buffered, video.duration)) return;
     isLoaderStopped = true;
     hls.stopLoad();
     events.log('loop fully buffered, loader stopped');
@@ -242,6 +257,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     if (data.type === HlsClass.ErrorTypes.NETWORK_ERROR && !isPlaylistError && retryDelay !== undefined) {
       networkRetries += 1;
       events.log(`network error, retrying in ${retryDelay} ms`, data.details);
+      clearTimeout(retryTimer);
       retryTimer = setTimeout(() => hls.startLoad(video.currentTime || -1), retryDelay);
       return;
     }
@@ -259,7 +275,8 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
 
   hls.on(HlsClass.Events.LEVEL_LOADED, (_, data) => {
     const capBitrate = hls.levels[sizeCap]?.bitrate ?? hls.levels[hls.levels.length - 1]?.bitrate ?? 0;
-    keepsLoop = options.isLooping && loopMegabytes(data.details.totalduration, capBitrate) <= options.maxLoopMegabytes;
+    // A live stream has no end to loop from; keeping its back buffer would grow without bound.
+    keepsLoop = options.isLooping && !data.details.live && loopMegabytes(data.details.totalduration, capBitrate) <= options.maxLoopMegabytes;
     hls.config.backBufferLength = keepsLoop ? Infinity : PARTIAL_BACK_BUFFER_SECONDS;
   });
 
@@ -276,6 +293,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   hls.on(HlsClass.Events.FRAG_BUFFERED, (_, data) => {
     if (data.frag.type !== 'main' || data.frag.sn === 'initSegment') return;
     networkRetries = 0;
+    levelOfSegment.set(data.frag.sn, data.frag.level);
     setBandwidthEstimate(hls.bandwidthEstimate);
     if (isRestartingAtLevel) {
       // The restarted first segment is in: hand quality selection back to hls.js, below the ceiling.
@@ -291,6 +309,10 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     stopLoaderWhenComplete();
   });
 
+  hls.on(HlsClass.Events.BUFFER_EOS, () => {
+    hasReachedEnd = true;
+    stopLoaderWhenComplete();
+  });
   hls.on(HlsClass.Events.BUFFER_FLUSHING, (_, data) => events.log(`hls.js flushes ${data.type ?? 'all'} buffer from ${data.startOffset} to ${data.endOffset}`));
   hls.on(HlsClass.Events.ERROR, onError);
   video.addEventListener('waiting', onWaiting);
@@ -383,6 +405,8 @@ export const createNativeEngine = (options: EngineOptions, events: EngineEvents)
     preload: () => {
       wantsSource = true;
       setSourceIfReady();
+      // The browser decides what, if anything, it preloads; don't keep other players waiting on it.
+      events.onPreloaded();
     },
     setPlaying: (isPlaying) => {
       if (!isPlaying) return;

@@ -123,6 +123,8 @@ describe('buffer', () => {
     expect(isFullyBuffered(ranges([5, 30]), 30)).toBe(false);
     expect(isFullyBuffered(ranges([0, 30]), Number.NaN)).toBe(false);
     expect(isFullyBuffered(ranges([0, 30]), Number.POSITIVE_INFINITY)).toBe(false);
+    // Nothing buffered is never complete, however short the media.
+    expect(isFullyBuffered(ranges(), 0.2)).toBe(false);
   });
 });
 
@@ -144,6 +146,20 @@ describe('options', () => {
     });
     expect(readOptions(attributes({})).source).toBeNull();
     expect(readOptions(attributes({ src: ' /a.m3u8 ' })).source).toEqual({ kind: 'url', url: '/a.m3u8' });
+  });
+
+  it('reads boolean attributes, treating "false" as absent', () => {
+    expect(readOptions(attributes({ src: '/a.m3u8', paused: '', priority: 'priority', 'no-loop': 'true', debug: '' }))).toMatchObject({
+      isPausedByUser: true,
+      isPriority: true,
+      isLooping: false,
+      isDebug: true,
+    });
+    expect(readOptions(attributes({ src: '/a.m3u8', paused: 'false', priority: 'FALSE', 'no-loop': ' false ' }))).toMatchObject({
+      isPausedByUser: false,
+      isPriority: false,
+      isLooping: true,
+    });
   });
 
   it('prefers a playback ID over src', () => {

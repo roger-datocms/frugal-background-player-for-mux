@@ -19,4 +19,4 @@ export const bufferedAhead = (ranges: Ranges, time: number): number => {
  * @param duration - Media duration in seconds
  */
 export const isFullyBuffered = (ranges: Ranges, duration: number): boolean =>
-  Number.isFinite(duration) && duration > 0 && bufferedAhead(ranges, 0) >= duration - GAP_TOLERANCE;
+  Number.isFinite(duration) && duration > 0 && ranges.length > 0 && bufferedAhead(ranges, 0) >= duration - GAP_TOLERANCE;

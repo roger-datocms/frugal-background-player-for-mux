@@ -15,6 +15,21 @@ test('reports a missing stream, and recovers when given a working one', async ({
   await waitForState(page, id, 'playing');
 });
 
+test('tries again by itself after a failure', async ({ page }) => {
+  await openPage(page);
+  let playlistRequests = 0;
+  await page.route('**/loop30/master.m3u8', (route) => {
+    playlistRequests += 1;
+    // hls.js retries a 5xx itself; a 404 is final for it, so the element's own retry is what recovers.
+    return playlistRequests === 1 ? route.fulfill({ status: 404, body: 'not yet' }) : route.continue();
+  });
+  const id = await addVideo(page, { src: FIXTURES.loop30 });
+  await waitForState(page, id, 'error', 60_000);
+  // No attribute change, no scrolling: the element retries on its own.
+  await waitForState(page, id, 'playing', 30_000);
+  expect((await snapshot(page, id)).events.filter((event) => event.startsWith('error: '))).toHaveLength(1);
+});
+
 test('without Media Source Extensions, plays natively where the browser can, and reports an error where it cannot', async ({ page }) => {
   await page.addInitScript(() => {
     // What an iPhone before iOS 17.1 looks like to hls.js.

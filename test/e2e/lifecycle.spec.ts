@@ -95,9 +95,10 @@ test('preload="none" loads no media until the element is visible', async ({ page
   const segments = trackSegments(page);
   const top = VIEWPORT_HEIGHT * 2;
   const id = await addVideo(page, { src: FIXTURES.loop30, preload: 'none' }, { top });
-  await waitForState(page, id, 'loading');
+  await waitForState(page, id, 'paused');
   await page.waitForTimeout(2500);
   expect(segments).toEqual([]);
+  expect((await snapshot(page, id)).hasVideo).toBe(true);
   await scrollTo(page, top - 100);
   await waitForState(page, id, 'playing');
 });

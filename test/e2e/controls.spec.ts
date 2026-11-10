@@ -25,6 +25,12 @@ test('the paused attribute and play()/pause() hold and resume playback', async (
   expect(frozen.events).toEqual(['loading', 'paused', 'loading', 'playing', 'paused']);
 });
 
+test('treats paused="false" as not paused, as frameworks write it', async ({ page }) => {
+  const id = await addVideo(page, { src: FIXTURES.loop30, paused: 'false', 'no-loop': 'false', priority: 'false' });
+  await waitForState(page, id, 'playing');
+  expect(await page.evaluate((id) => document.getElementById(id)!.shadowRoot!.querySelector('video')!.loop, id)).toBe(true);
+});
+
 test('shows only the poster when the visitor prefers reduced motion, and reacts when that changes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const requests = trackRequests(page);
@@ -69,6 +75,11 @@ test('reports blocked autoplay, and starts on the next tap', async ({ page }) =>
   });
   const errors = trackErrors(page);
   const id = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster });
+  await waitForState(page, id, 'blocked');
+  // Pausing while blocked is a plain pause, not a block.
+  await page.evaluate((id) => document.getElementById(id)!.setAttribute('paused', ''), id);
+  await waitForState(page, id, 'paused');
+  await page.evaluate((id) => document.getElementById(id)!.removeAttribute('paused'), id);
   await waitForState(page, id, 'blocked');
   await page.mouse.click(1000, 600);
   await waitForState(page, id, 'playing');
@@ -130,20 +141,41 @@ test('cleans up when removed from the page, and starts again when re-inserted', 
   expect(errors).toEqual([]);
 });
 
-test('survives being moved in the DOM in the same task', async ({ page }) => {
+test('keeps its player and its buffer when moved in the DOM', async ({ page }) => {
   const errors = trackErrors(page);
-  const id = await addVideo(page, { src: FIXTURES.loop30 });
+  const requests = trackRequests(page);
+  const id = await addVideo(page, { src: FIXTURES.loop10Cmaf });
   await waitForState(page, id, 'playing');
-  await page.evaluate((id) => {
-    const element = document.getElementById(id)!;
+  await expect.poll(async () => (await snapshot(page, id)).stats?.isFullyBuffered ?? (await snapshot(page, id)).currentTime > 2).toBeTruthy();
+  const requestsBefore = requests.length;
+  const isSameVideo = await page.evaluate((id) => {
+    const element = document.getElementById(id) as HTMLElement & { video: HTMLVideoElement };
+    const before = element.video;
     const wrapper = document.createElement('div');
     document.body.append(wrapper);
+    // What a framework does when it reorders a list: remove and insert in one task.
     wrapper.append(element);
+    return new Promise<boolean>((resolve) => setTimeout(() => resolve(element.video === before), 500));
   }, id);
+  expect(isSameVideo).toBe(true);
   await waitForState(page, id, 'playing');
-  await waitForTime(page, id, 1);
-  expect(await page.evaluate((id) => document.getElementById(id)!.shadowRoot!.querySelectorAll('video').length, id)).toBe(1);
+  const movedAt = (await snapshot(page, id)).currentTime;
+  await expect.poll(async () => (await snapshot(page, id)).currentTime !== movedAt).toBe(true);
+  expect(requests.filter((url) => url.includes('/fixtures/')).length).toBe(requests.slice(0, requestsBefore).filter((url) => url.includes('/fixtures/')).length);
   expect(errors).toEqual([]);
+});
+
+test('starts a fresh player when the page comes back from the back/forward cache', async ({ page }) => {
+  const id = await addVideo(page, { src: FIXTURES.loop30 });
+  await waitForState(page, id, 'playing');
+  const isReplaced = await page.evaluate((id) => {
+    const element = document.getElementById(id) as HTMLElement & { video: HTMLVideoElement | null };
+    const before = element.video;
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    return element.video !== before;
+  }, id);
+  expect(isReplaced).toBe(true);
+  await waitForState(page, id, 'playing');
 });
 
 test('plays a hero taller than the viewport, which can never be half visible', async ({ page }) => {

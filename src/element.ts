@@ -49,7 +49,11 @@ export const defineSmarterBackgroundVideo = (tagName: string = DEFAULT_TAG_NAME)
     }
 
     disconnectedCallback(): void {
-      this.#controller.disconnect();
+      // Moving an element (frameworks reorder lists this way) disconnects and reconnects it in one task. Tearing
+      // down at once would throw the buffered loop away, so wait and see whether it is back.
+      queueMicrotask(() => {
+        if (!this.isConnected) this.#controller.disconnect();
+      });
     }
 
     attributeChangedCallback(name: string, previous: string | null, next: string | null): void {

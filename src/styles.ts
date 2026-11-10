@@ -27,6 +27,11 @@ video {
   object-fit: var(--background-video-object-fit, cover);
   object-position: var(--background-video-object-position, center);
 }
+img {
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
 img[hidden] {
   display: none;
 }

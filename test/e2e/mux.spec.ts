@@ -80,7 +80,7 @@ test.describe('@mux', () => {
     await waitForState(page, small, 'playing', 30_000);
     const stats = (await snapshot(page, small)).stats;
     test.skip(stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
-    expect(stats!.capHeight).toBe(dpr === 1 ? 270 : 540);
+    expect(stats!.capHeight).toBe(dpr === 1 ? 270 : 360);
     await expect.poll(async () => (await snapshot(page, large)).stats?.capHeight, { timeout: 30_000 }).toBe(dpr === 1 ? 540 : 1080);
   });
 

@@ -102,7 +102,11 @@ export const parseAspectRatio = (value: string | null): Options['aspectRatio'] =
  * @param get - `element.getAttribute`
  */
 export const readOptions = (get: (name: string) => string | null): Options => {
-  const has = (name: string) => get(name) !== null;
+  // Frameworks that can't remove an attribute write `paused="false"`; treat that as absent.
+  const has = (name: string): boolean => {
+    const value = get(name);
+    return value !== null && value.trim().toLowerCase() !== 'false';
+  };
   const playbackId = get('playback-id')?.trim();
   const src = get('src')?.trim();
   const clipStart = secondsOrNull(get('clip-start'));

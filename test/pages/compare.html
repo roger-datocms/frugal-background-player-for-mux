@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Comparison page</title>
+    <style>
+      html, body { margin: 0; }
+      .box { position: absolute; left: 0; width: 640px; aspect-ratio: 16 / 9; display: block; }
+      mux-player { --controls: none; --media-object-fit: cover; }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      // One video, played by the player named in ?player=, placed ?top= pixels down the page.
+      const params = new URLSearchParams(location.search);
+      const top = Number(params.get('top') ?? 0);
+      document.body.style.minHeight = `${top + 6000}px`;
+      const id = params.get('id');
+      let element;
+      if (params.get('player') === 'smarter') {
+        await import('/dist/standalone/smarter-background-video.js');
+        element = document.createElement('smarter-background-video');
+        element.setAttribute('playback-id', id);
+        if (top === 0) element.setAttribute('priority', '');
+      } else {
+        // Mux Player the way the DatoCMS wrappers configure it, plus the usual "play while visible" logic.
+        await import('https://cdn.jsdelivr.net/npm/@mux/mux-player@3.14.1/+esm');
+        element = document.createElement('mux-player');
+        for (const [name, value] of Object.entries({ 'playback-id': id, 'stream-type': 'on-demand', preload: 'metadata', muted: '', loop: '', playsinline: '', 'disable-tracking': '', 'disable-cookies': '' })) {
+          element.setAttribute(name, value);
+        }
+        new IntersectionObserver(([entry]) => (entry.intersectionRatio >= 0.5 ? element.play().catch(() => {}) : element.pause()), { threshold: [0, 0.5] }).observe(element);
+        element.addEventListener('canplay', () => {
+          const rect = element.getBoundingClientRect();
+          if (rect.top < innerHeight - rect.height / 2 && rect.bottom > rect.height / 2) element.play().catch(() => {});
+        });
+      }
+      element.className = 'box';
+      element.style.top = `${top}px`;
+      document.body.append(element);
+      window.player = element;
+    </script>
+  </body>
+</html>
