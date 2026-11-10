@@ -5,7 +5,7 @@
 // The main number is streaming time billed (see delivery.mjs); megabytes are what the visitor downloads.
 //   npm run demo-video                          every scenario, to demo/side-by-side/out/side-by-side.mp4
 //   npm run demo-video -- --only hero,cards     some scenarios
-//   npm run demo-video -- --runs 1              one run per scenario (default 5: one filmed, the rest only measured)
+//   npm run demo-video -- --runs 5              medians of five runs per scenario: one filmed, the rest only measured
 //   npm run demo-video -- --out ~/demo.mp4      another output file
 import { chromium } from '@playwright/test';
 import { trackDelivery } from './delivery.mjs';
@@ -44,9 +44,10 @@ const scrollToTarget = (page, share) =>
 /** Four swipes, as a reader scrolls. The last one centers the target. */
 const SWIPES = [0.25, 0.5, 0.75, 1].map((share, index) => ({ at: 6 + index * 1.3, event: 'The visitor scrolls down', run: (page) => scrollToTarget(page, share) }));
 
-// Per scenario: `layout` is the page.html layout (default: the key), `steps` are timed visitor actions,
-// `speed` plays the clip faster, `maxBilled` and `maxAhead` scale the bars. A `screen` with a `viewport`
-// swaps the phone for a large display, and `throttle: false` leaves the connection alone.
+// Per scenario: `layout` is the page.html layout (default: the key), `query` is added to the page's URL,
+// `steps` are timed visitor actions, `speed` plays the clip faster, `maxBilled` and `maxAhead` scale the
+// bars. A `screen` with a `viewport` swaps the phone for a large display, and `throttle: false` leaves the
+// connection alone.
 const SCENARIOS = [
   {
     key: 'hero',
@@ -99,10 +100,25 @@ const SCENARIOS = [
     steps: SWIPES,
   },
   {
+    key: 'fourKSame',
+    layout: 'big',
+    title: '4K source, same picture quality',
+    subtitle: 'A full-screen hero from a 4K upload. Both players may reach 2160p: the new element has max-resolution="2160p".',
+    seconds: 30,
+    stage: 'desktop',
+    viewport: { width: 1920, height: 1080 },
+    screen: { width: 864, height: 486 },
+    throttle: false,
+    query: '&max-resolution=2160p',
+    conditions: 'Chromium · connection not throttled · 1920×1080 page on a 2× screen',
+    maxBilled: 250,
+    maxAhead: 120,
+  },
+  {
     key: 'fourK',
     layout: 'big',
-    title: '4K source on a large screen',
-    subtitle: 'A full-screen hero from a 4K upload. Only plans with 4K video get these renditions.',
+    title: '4K source, default settings',
+    subtitle: 'The same page. By default, the new element stops at 1080p: above it, every second bills three times.',
     seconds: 30,
     stage: 'desktop',
     viewport: { width: 1920, height: 1080 },
@@ -119,7 +135,7 @@ const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : 
 const only = valueOf('--only')?.split(',');
 const output = resolve(valueOf('--out') ?? join(ROOT, 'demo/side-by-side/out/side-by-side.mp4'));
 const scenarios = SCENARIOS.filter(({ key }) => !only || only.includes(key));
-const runCount = Math.max(1, Number(valueOf('--runs') ?? 5));
+const runCount = Math.max(1, Number(valueOf('--runs') ?? 1));
 /** Written by demo-safari.mjs; shown as a card when it exists. */
 const SAFARI_RESULTS = join(ROOT, 'demo/side-by-side/out/safari.json');
 const workDir = mkdtempSync(join(tmpdir(), 'demo-video-'));
@@ -333,7 +349,7 @@ const openSide = async (browser, side, scenario, dir, isFilmed) => {
     stage,
     phoneFrames: phoneCast.frames,
     stageFrames: stageCast.frames,
-    start: () => Promise.all([stage.evaluate(() => window.start()), phone.goto(`${ORIGIN}/demo/side-by-side/page.html?player=${side.player}&scenario=${scenario.layout ?? scenario.key}`, { waitUntil: 'commit' })]),
+    start: () => Promise.all([stage.evaluate(() => window.start()), phone.goto(`${ORIGIN}/demo/side-by-side/page.html?player=${side.player}&scenario=${scenario.layout ?? scenario.key}${scenario.query ?? ''}`, { waitUntil: 'commit' })]),
     finish: async () => {
       isRelaying = false;
       await relayLoop;

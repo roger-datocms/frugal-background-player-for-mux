@@ -32,9 +32,9 @@ Streaming time billed, and megabytes downloaded, for the same public Mux videos.
 
 **Billed** is the streaming time: the seconds of video that Mux delivers, watched or not. DatoCMS bills that time, and counts seconds above 1080p three times. The script adds up the duration of each segment the page fetched; nobody has compared it with Mux's own delivery report yet. Megabytes are what the visitor's connection carries; up to 1080p, a lower rendition saves megabytes, not streaming time.
 
-**Safari.** There, Mux Player plays with Safari's own HLS player. In Safari 26.2 in the iOS Simulator, not throttled, medians of 5 runs: a visitor leaves the 62 s hero after 8 s, and 16 s later Mux Player holds 60 s of video, this element 15 s. A video three screens down starts 0.7 s after it scrolls into view with Mux Player, and at once with this element (`npm run demo-safari`).
+**Safari.** There, Mux Player plays with Safari's own HLS player. In Safari 26.2 in the iOS Simulator, not throttled, medians of 5 runs: a visitor leaves the 62 s hero after 8 s, and 16 s later Mux Player holds 60 s of video, this element 15 s. A video three screens down starts 0.4 s after it scrolls into view with Mux Player, and at once with this element (`npm run demo-safari`).
 
-**4K sources.** The element stops at 1080p unless `max-resolution` says otherwise. On a 1920×1080 page at 2× with a 4K source and a fast connection, Mux Player climbed to 2160p within seconds: 164 s billed after 30 s, against 40 s for this element (`npm run demo-video -- --only fourK`).
+**4K sources.** The element stops at 1080p unless `max-resolution` says otherwise, because DatoCMS counts seconds above 1080p three times. On a 1920×1080 page at 2× with a 4K source and a fast connection, Mux Player climbed to 2160p within seconds: 164 s billed after 30 s. With `max-resolution="2160p"`, this element reached 2160p too and billed 104 s. With the default, it billed 40 s. That 60 s loop at 2160p exceeds `max-loop-memory`, so it downloads again on each pass (`npm run demo-video -- --only fourKSame,fourK`).
 
 Conditions: Chromium 153, 2× screen, 640 px wide element, browser cache disabled, 10 November 2026. Run `npm run compare` to repeat it.
 
