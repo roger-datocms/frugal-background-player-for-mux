@@ -2,7 +2,9 @@
 # Generates the HLS test streams into test/fixtures/ with ffmpeg (needs libx264 and AAC).
 # They are synthetic test patterns, small enough to regenerate in seconds, so they are not committed.
 set -euo pipefail
-cd "$(dirname "$0")/../test/fixtures"
+FIXTURES="$(dirname "$0")/../test/fixtures"
+mkdir -p "$FIXTURES"
+cd "$FIXTURES"
 rm -rf loop30 loop10-cmaf short3 portrait10
 mkdir -p loop30 loop10-cmaf short3 portrait10
 
