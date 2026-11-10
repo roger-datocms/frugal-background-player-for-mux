@@ -224,11 +224,14 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     element.setAttribute('aria-hidden', 'true');
     element.setAttribute('part', 'video');
     const isCurrent = (): boolean => element === video;
-    element.addEventListener('loadedmetadata', () => {
-      if (!isCurrent() || detectedRatio || !element.videoWidth) return;
-      detectedRatio = { width: element.videoWidth, height: element.videoHeight };
-      updateSizer();
-    });
+    // WebKit knows the video's size only at `loadeddata` (or `resize`), not yet at `loadedmetadata`.
+    ['loadedmetadata', 'loadeddata', 'resize'].forEach((type) =>
+      element.addEventListener(type, () => {
+        if (!isCurrent() || detectedRatio || !element.videoWidth) return;
+        detectedRatio = { width: element.videoWidth, height: element.videoHeight };
+        updateSizer();
+      }),
+    );
     element.addEventListener('loadeddata', () => {
       if (!isCurrent()) return;
       hasFirstFrame = true;
@@ -242,12 +245,13 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       element.toggleAttribute('data-shown', true);
       syncState();
     });
-    ['pause', 'ended', 'waiting', 'canplay'].forEach((type) =>
+    ['pause', 'ended', 'waiting', 'loadstart', 'loadedmetadata', 'canplay'].forEach((type) =>
       element.addEventListener(type, () => {
         if (!isCurrent()) return;
         if (type === 'pause' || type === 'ended') isPlayingNow = false;
-        // Re-evaluate: a play() made before the source was ready is rejected and must be repeated on `canplay`, and
-        // a video without `loop` must stay on its last frame after `ended`.
+        // Re-evaluate: a play() made before the source was attached is rejected and must be repeated once it is
+        // (native HLS attaches it late, and with `preload="metadata"` never reaches `canplay` on its own). And a
+        // video without `loop` must stay on its last frame after `ended`.
         update();
       }),
     );
