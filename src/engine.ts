@@ -15,6 +15,8 @@ const PARTIAL_BACK_BUFFER_SECONDS = 30;
 export const MAX_DPR = 2;
 /** A stall only counts as a missing buffer when less than this is buffered ahead; seeks stall briefly too. */
 const STALL_BUFFER_SECONDS = 0.5;
+/** Largest gap between the playhead and the start of the buffer that a not-yet-played video skips. */
+const START_GAP_SECONDS = 0.5;
 /**
  * In Chromium, hls.js works around a browser bug by discarding everything buffered after a re-appended segment. Its
  * loop repair (re-fetching a lower-quality opening segment after an upgrade) re-appends exactly that way, so there
@@ -146,7 +148,8 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   let upgradeCeiling = Number.POSITIVE_INFINITY;
   let hasChosenLevel = false;
   let isRestartPending = false;
-  let isRestartingAtLevel = false;
+  /** Level a restarted preload is re-fetching the first segment at, or null. */
+  let restartLevel: number | null = null;
   let isDestroyed = false;
   let segments = 0;
   let bytes = 0;
@@ -198,13 +201,25 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   const restartPreloadAtCeiling = (): boolean => {
     if (!isRestartPending) return false;
     isRestartPending = false;
-    if (isPlaying || !video.paused || video.currentTime !== 0) return false;
+    if (isPlaying || !video.paused || video.played.length) return false;
     events.log(`connection allows level ${upgradeCeiling}; restarting the preload there`);
-    isRestartingAtLevel = true;
+    restartLevel = upgradeCeiling;
     levelOfSegment.clear();
     // Setting currentLevel drops the buffer and reloads at that level.
-    hls.currentLevel = upgradeCeiling;
+    hls.currentLevel = restartLevel;
     return true;
+  };
+
+  /**
+   * After a restarted preload, moves the paused video to the start of the new buffer when that lies just ahead of
+   * the playhead. Streams often start a few frames after zero. Browsers and hls.js bridge that gap when the video
+   * first loads and while it plays, but not for a paused video whose buffer was replaced: it would never show a
+   * first frame.
+   */
+  const skipStartGap = (): void => {
+    if (!video.paused || video.played.length || !video.buffered.length) return;
+    const start = video.buffered.start(0);
+    if (start > video.currentTime && start - video.currentTime <= START_GAP_SECONDS) video.currentTime = start;
   };
 
   const startLoadIfReady = (): void => {
@@ -295,10 +310,13 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     networkRetries = 0;
     levelOfSegment.set(data.frag.sn, data.frag.level);
     setBandwidthEstimate(hls.bandwidthEstimate);
-    if (isRestartingAtLevel) {
+    if (restartLevel !== null) {
+      // A segment of the old level was already on its way when the restart began; wait for the new one.
+      if (data.frag.level !== restartLevel) return;
       // The restarted first segment is in: hand quality selection back to hls.js, below the ceiling.
-      isRestartingAtLevel = false;
+      restartLevel = null;
       hls.loadLevel = -1;
+      skipStartGap();
     } else if (restartPreloadAtCeiling()) {
       return;
     }
@@ -405,8 +423,9 @@ export const createNativeEngine = (options: EngineOptions, events: EngineEvents)
     preload: () => {
       wantsSource = true;
       setSourceIfReady();
-      // The browser decides what, if anything, it preloads; don't keep other players waiting on it.
-      events.onPreloaded();
+      // The browser decides what, if anything, it preloads; don't keep other players waiting on it. Deferred: the
+      // preload queue can call preload() before the caller holds the function that gives the slot back.
+      queueMicrotask(events.onPreloaded);
     },
     setPlaying: (isPlaying) => {
       if (!isPlaying) return;

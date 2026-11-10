@@ -13,8 +13,8 @@ This is an independent project. It is not made or endorsed by Mux.
 1. **Waits.** No player exists until the element is within two screens of the viewport. Until then, the page pays for one small poster image.
 2. **Preloads one segment.** Near the viewport, it downloads the first ~5 seconds and pauses. The video starts at once when the visitor arrives.
 3. **Plays only while visible.** It plays when half of it is on screen, and pauses when it isn't, or when the tab is hidden.
-4. **Buffers little.** While playing, it keeps about 10 seconds ahead. Once paused, it downloads nothing more.
-5. **Matches the rendition to the box.** A 300-pixel card gets a 270p stream, not 1080p.
+4. **Buffers little.** While playing, it keeps about 10 seconds ahead. Once paused, it stops as soon as 2 seconds are buffered.
+5. **Matches the rendition to the box.** A 300-pixel card gets a 270p stream (360p on a 2× screen), not 1080p.
 6. **Downloads a loop once.** It keeps the loop in memory and switches the network loader off when the loop is complete.
 7. **Keeps a loop in one rendition.** It chooses the quality level once, from a free bandwidth estimate.
 8. **Unloads.** Three screens away, it destroys the player and frees its memory.
@@ -26,7 +26,7 @@ Video bytes downloaded for the same public Mux videos. Mux Player 3.14.1 is conf
 
 | Scenario | Mux Player 3.14.1 | `<smarter-background-video>` |
 |---|---|---|
-| A visitor watches a 62 s hero for 5 s, then scrolls on | 8.5 MB (14 segments) | 0.7 MB (3 segments) |
+| A visitor watches a 62 s hero for 5 s, then scrolls on | 8.5 MB (13 segments) | 0.7 MB (3 segments) |
 | A 62 s video sits five screens down; the visitor never scrolls | 0.3 MB (1 segment) | 0 MB |
 | A 26 s loop plays for 80 s (three passes) | 15.9 MB (12 segments) | 5.1 MB (6 segments) |
 
@@ -50,7 +50,7 @@ import 'mux-smarter-background-video-player';
 <smarter-background-video playback-id="YOUR_PLAYBACK_ID" style="width: 100%; aspect-ratio: 16 / 9"></smarter-background-video>
 ```
 
-Without a bundler, run `npm run build` and host the `dist/standalone/` folder. It contains the element (15 KB) and hls.js as a separate file, which loads only when the first video comes near:
+Without a bundler, run `npm run build` and host the `dist/standalone/` folder. It contains the element (18 KB, 7 KB gzipped) and hls.js as a separate file, which loads only when the first video comes near:
 
 ```html
 <script type="module" src="/your/path/standalone/smarter-background-video.js"></script>
@@ -104,7 +104,7 @@ Size the element with CSS, like an image. It fills its box with `object-fit: cov
 | `clip-start`, `clip-end` | whole video | Seconds of the original video to loop ([Mux instant clipping](https://www.mux.com/docs/guides/create-clips-from-your-videos)). |
 | `max-resolution` | `1080p` | Highest rendition to play: `270p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `2160p`, or `none`. The element's size usually picks a lower one. |
 | `buffer` | `10` | Seconds to keep buffered ahead while playing. The result rounds up to whole segments. |
-| `preload` | `segment` | `segment` preloads the first segment when near. `none` loads no video until the element is visible. |
+| `preload` | `segment` | `segment` preloads the first segment when near. `none` fetches only the playlist when near, and no video until the element is visible. |
 | `mount-margin` | `200%` | How near the viewport the player is created: a percentage of the viewport, or pixels (`800px`). |
 | `unload-margin` | `300%` | How far from the viewport the player is destroyed. Kept larger than `mount-margin`. |
 | `play-threshold` | `0.5` | Share of the element that must be visible to play. A tall element also plays when it fills that share of the viewport. |
@@ -126,7 +126,7 @@ Boolean attributes accept `"false"` as off, because some frameworks write `pause
 |---|---|
 | `state` | `idle`, `static`, `loading`, `paused`, `playing`, `blocked`, `ended` or `error`. |
 | `video` | The inner `<video>` while a player exists, else `null`. |
-| `stats` | `engine`, `bufferedAhead`, `segments`, `bytes`, `height`, `capHeight`, `isFullyBuffered`, `keepsLoop`, `initialEstimate`. `null` without a player. |
+| `stats` | `engine`, `bufferedAhead`, `segments`, `bytes`, `height`, `capHeight`, `isFullyBuffered`, `keepsLoop`, `initialEstimate`. `null` until the player's engine exists. |
 | `play()`, `pause()` | Remove or set the `paused` attribute. |
 | `statechange` event | `event.detail` is `{ state, previous }`. |
 | `error` event | `event.detail.reason` says what failed. |
@@ -136,7 +136,7 @@ States:
 - `idle`: no player exists. The element is far away, or has no source.
 - `static`: the visitor prefers reduced motion or saving data. Only the poster shows.
 - `loading`: a player is fetching its first frame, or is about to play.
-- `paused`: ready, and waiting to be visible, or paused by the page.
+- `paused`: ready, and waiting to be visible, or paused by the page. With `preload="none"`, the player also waits here before it has loaded any video.
 - `playing`
 - `blocked`: the browser refused autoplay, as iOS does in Low Power Mode. The next tap or key press starts it.
 - `ended`: a `no-loop` video reached its end.
@@ -166,7 +166,7 @@ Use the tag directly. It takes only string and boolean attributes, so no wrapper
 - **Hydration:** the element changes only its own shadow tree, never its children or attributes.
 - **TypeScript:** `SmarterBackgroundVideoElement` types the element. Call `defineSmarterBackgroundVideo('my-tag')` from `mux-smarter-background-video-player/element` to choose another tag name.
 
-Tested as a custom element in three browser engines. Not yet tested inside each framework's own renderer.
+A smoke test renders the tag from React 18, React 19 and Vue 3 in all three browser engines. Svelte, Astro and server-side hydration are not tested yet.
 
 ## How it works
 
@@ -183,7 +183,7 @@ Tested as a custom element in three browser engines. Not yet tested inside each 
 **One rendition per loop.** A quality switch inside a kept loop is expensive. hls.js repairs the loop by re-fetching the lower-quality part, and in Chromium a bug workaround in hls.js then discards the rest of the buffer too. So the element chooses once:
 
 1. It takes a bandwidth estimate that costs no video bytes: what another player on the page measured, what a player on the previous page measured (`sessionStorage`), or what the browser reports (Chromium).
-2. With an estimate, it starts at the matching rendition and never switches up inside the loop. It can still switch down if the connection degrades.
+2. With an estimate, it starts at the matching rendition and never switches up inside the loop. It can still switch down if the connection degrades. Two exceptions: the element grows, or the loop is too large to keep (quality then follows the connection).
 3. Without one, it starts at the playlist's first rendition. If the first segment arrives fast and playback has not started, it restarts the preload at the better rendition. If playback has started, it switches up for the remaining segments.
 
 **Loop.** hls.js normally drops video more than a set time behind the playhead; Mux Player sets that to 30 seconds. The element keeps the whole loop when it fits in `max-loop-memory`. When the loop is complete, it stops the hls.js loader, so no request can follow. If the browser evicts part of the buffer under memory pressure, playback stalls briefly and the loader restarts.
@@ -197,7 +197,7 @@ Tested as a custom element in three browser engines. Not yet tested inside each 
 | | Mux Background Video 0.2.3 | Mux Player 3.14.1 | `<smarter-background-video>` |
 |---|---|---|---|
 | Mux assets it plays | Basic and Premium quality only. Plus assets use MPEG-TS segments, which it can't play. | All | All (tested with Plus assets) |
-| JavaScript, gzipped | about 4 KB, own engine | about 320 KB | about 5 KB, plus hls.js (about 180 KB), loaded when a video comes near |
+| JavaScript, gzipped | about 4 KB, own engine | about 320 KB | about 7 KB, plus hls.js (about 185 KB), loaded when a video comes near |
 | Loads when | The element is on the page | The element is on the page | The element is near the viewport |
 | Plays or pauses by visibility | No | No | Yes |
 | Unloads when far away | No | No | Yes |
@@ -217,7 +217,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 
 | Browser | Engine used | How it was tested |
 |---|---|---|
-| Chromium 153 | hls.js | 47 automated browser tests, plus 7 against real Mux streams |
+| Chromium 153 | hls.js | 43 automated browser tests, plus 8 against real Mux streams |
 | Firefox (Playwright build) | hls.js | The same tests |
 | WebKit (Playwright build, macOS) | hls.js | The same tests |
 | Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 9 checks pass |

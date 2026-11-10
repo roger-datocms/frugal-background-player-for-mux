@@ -100,7 +100,7 @@ try {
   const below = await add({ src: FIXTURE, buffer: '5' }, top);
   const preloaded = await until(below, (now) => now.state === 'paused' && now.stats?.bufferedAhead > 4);
   check('uses hls.js through Media Source Extensions', preloaded.stats?.engine === 'hls.js', `engine ${preloaded.stats?.engine}`);
-  check('preloads one segment while off-screen and paused', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time === 0, `state ${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
+  check('preloads one segment while off-screen and paused', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time < 0.2, `state ${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
   await run('scrollTo(0, arguments[0])', [top - 40]);
   const playing = await until(below, (now) => now.state === 'playing' && now.time > 3);
   check('plays when scrolled into view', playing.state === 'playing' && playing.time > 3, `state ${playing.state}, t=${playing.time.toFixed(1)}`);

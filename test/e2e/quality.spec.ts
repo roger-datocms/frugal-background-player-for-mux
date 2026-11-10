@@ -42,6 +42,8 @@ test('with an unknown connection, restarts a preload at the better rendition bef
   await expect.poll(() => segments.map((segment) => `${segment.rendition}/${segment.index}`)).toEqual(['v0/0', 'v2/0']);
   await page.waitForTimeout(1500);
   expect(segments).toHaveLength(2);
+  // The restarted rendition starts a few frames after the first one; the paused video must still hold a frame.
+  expect(await page.evaluate(() => document.querySelector('smarter-background-video')!.shadowRoot!.querySelector('video')!.readyState)).toBeGreaterThanOrEqual(2);
 
   await scrollTo(page, top - 20);
   await waitForState(page, id, 'playing');
