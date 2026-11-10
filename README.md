@@ -17,7 +17,7 @@ This is an independent project. It is not made or endorsed by Mux.
 5. **Matches the rendition to the box.** A 300-pixel card gets a 270p stream (360p on a 2× screen), not 1080p.
 6. **Downloads a loop once.** It keeps the loop in memory and switches the network loader off when the loop is complete.
 7. **Keeps a loop in one rendition.** It chooses the quality level once, from a free bandwidth estimate.
-8. **Unloads.** Three screens away, it destroys the player and frees its memory.
+8. **Stays loaded.** A player that exists stays, paused, with what it downloaded. Coming back costs no new video. Only the browser evicts it.
 9. **Respects the visitor.** With "reduce motion" or "save data" on, it shows the poster and loads no video.
 
 ## Measured
@@ -31,6 +31,8 @@ Streaming time billed, and megabytes downloaded, for the same public Mux videos.
 | A 26 s loop plays for 80 s (three passes) | 53 s billed (15.9 MB) | 26 s billed (5.1 MB) |
 
 **Billed** is the streaming time: the seconds of video that Mux delivers, watched or not. DatoCMS bills that time, and counts seconds above 1080p three times. The script adds up the duration of each segment the page fetched; nobody has compared it with Mux's own delivery report yet. Megabytes are what the visitor's connection carries; up to 1080p, a lower rendition saves megabytes, not streaming time.
+
+**Safari.** There, Mux Player plays with Safari's own HLS player. In Safari 26.2 in the iOS Simulator, not throttled, medians of 5 runs: a visitor leaves the 62 s hero after 8 s, and 16 s later Mux Player holds 60 s of video, this element 15 s. A video three screens down starts 0.7 s after it scrolls into view with Mux Player, and at once with this element (`npm run demo-safari`).
 
 **4K sources.** The element stops at 1080p unless `max-resolution` says otherwise. On a 1920×1080 page at 2× with a 4K source and a fast connection, Mux Player climbed to 2160p within seconds: 164 s billed after 30 s, against 40 s for this element (`npm run demo-video -- --only fourK`).
 
@@ -110,7 +112,7 @@ Size the element with CSS, like an image. It fills its box with `object-fit: cov
 | `buffer` | `10` | Seconds to keep buffered ahead while playing. The result rounds up to whole segments. |
 | `preload` | `segment` | `segment` preloads the first segment when near. `none` fetches only the playlist when near, and no video until the element is visible. |
 | `mount-margin` | `200%` | How near the viewport the player is created: a percentage of the viewport, or pixels (`800px`). |
-| `unload-margin` | `300%` | How far from the viewport the player is destroyed. Kept larger than `mount-margin`. |
+| `unload-margin` | `none` | Destroy the player this far from the viewport (`300%`, `2400px`), to free memory on pages with dozens of videos. Kept larger than `mount-margin`. By default a player stays. |
 | `play-threshold` | `0.5` | Share of the element that must be visible to play. A tall element also plays when it fills that share of the viewport. |
 | `aspect-ratio` | | `16/9`. Reserves the height before anything loads. |
 | `poster` | first frame | A poster URL, or `none`. By default, Mux serves the first frame of the video (or clip). |
@@ -203,7 +205,7 @@ A separate smoke test renders the tag from React 18, React 19 and Vue 3 without 
 
 **Engine.** It plays HLS through [hls.js](https://github.com/video-dev/hls.js), using only documented hls.js options. hls.js runs wherever Media Source Extensions exist, including Safari on Macs and on iPhones from iOS 17.1 (through Apple's ManagedMediaSource). Elsewhere, the browser's own HLS player takes over.
 
-**Lifecycle.** Three `IntersectionObserver`s decide everything: one for "near" (create the player), one for "far" (destroy it), one for "visible" (play or pause). Moving the element in the DOM keeps its player and its buffer.
+**Lifecycle.** Two `IntersectionObserver`s decide everything: one for "near" (create the player), one for "visible" (play or pause). With `unload-margin`, a third one destroys the player when it is far. Moving the element in the DOM keeps its player and its buffer.
 
 **Buffer.** hls.js normally buffers 30 seconds or 60 MB, whichever is longer. At web bitrates, 60 MB is the whole video. The element switches the 60 MB rule off. It targets 2 seconds before playback (which loads exactly one segment) and `buffer` seconds during playback.
 
@@ -232,7 +234,7 @@ A separate smoke test renders the tag from React 18, React 19 and Vue 3 without 
 | JavaScript, gzipped | about 4 KB, own engine | about 320 KB | about 7 KB, plus hls.js (about 185 KB), loaded when a video comes near |
 | Loads when | The element is on the page | The element is on the page | The element is near the viewport |
 | Plays or pauses by visibility | No | No | Yes |
-| Unloads when far away | No | No | Yes |
+| Unloads when far away | No | No | On request (`unload-margin`) |
 | Buffer ahead | 15 s | 30 s or 60 MB: the whole video, typically | 10 s (configurable) |
 | Rendition | The first in the playlist, or the highest within `max-resolution`. Fixed. | Adaptive, capped to the player's size, never below 720p | Chosen once, for the element's size and the connection |
 | Loop kept in memory | Until the browser's buffer is full | Last 30 s only | Whole loop, loader stopped |
@@ -249,29 +251,29 @@ If a page uses both this element and Mux Player through a bundler, both import t
 
 | Browser | Engine used | How it was tested |
 |---|---|---|
-| Chromium 153 | hls.js | 48 automated browser tests, plus 8 against real Mux streams |
+| Chromium 153 | hls.js | 49 automated browser tests, plus 8 against real Mux streams |
 | Firefox (Playwright build) | hls.js | The same tests |
 | WebKit (Playwright build, macOS) | hls.js | The same tests |
 | Chromium as a Pixel 7, WebKit as an iPhone 15 | hls.js | 5 tests with a phone's screen size, pixel density and touch input. These are desktop engines, not phones. |
-| Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 8 checks pass |
-| Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | `npm run test:safari -- --ios --udid <id>`: 5 checks pass (plays, pauses, unloads); the 4 hls.js-only checks don't apply. That simulator's ManagedMediaSource reports no codecs. |
-| Safari 27, macOS | hls.js | `npm run test:safari`: 8 checks pass. The window must be visible. |
-| Firefox 159, macOS | hls.js | `npm run test:firefox`: 8 checks pass, headless and in a window |
-| Chrome 133, Android 16 emulator (arm64, Play Store image) | hls.js | `npm run test:android`: 8 checks pass |
-| Firefox 159, Android 16 emulator | hls.js | `npm run test:android -- --browser firefox`: 8 checks pass |
+| Safari 26.2, iOS Simulator (iPhone 16) | hls.js on ManagedMediaSource | `npm run test:safari -- --ios`: 8 checks pass. These ran before unloading became opt-in; `safaridriver` opens a window and takes the keyboard focus, so they were not repeated. `npm run demo-safari` measures it there without a window. |
+| Safari 17.5, iOS Simulator (iPhone 13) | Native HLS | `npm run test:safari -- --ios --udid <id>`: 5 checks pass (plays, pauses, unloads); the 4 hls.js-only checks don't apply. Run before unloading became opt-in. That simulator's ManagedMediaSource reports no codecs. |
+| Safari 27, macOS | hls.js | `npm run test:safari`: 8 checks pass, before unloading became opt-in. The window must be visible. |
+| Firefox 159, macOS | hls.js | `npm run test:firefox`: 9 checks pass, headless |
+| Chrome 133, Android 16 emulator (arm64, Play Store image) | hls.js | `npm run test:android`: 9 checks pass |
+| Firefox 159, Android 16 emulator | hls.js | `npm run test:android -- --browser firefox`: 9 checks pass |
 | Real iPhones and Android phones | | Not tested yet |
 
 ## Limits
 
 - **Public playback IDs only.** Signed playback (tokens) and DRM are not supported.
 - **No sound, controls, captions or live streams.** Use Mux Player for those.
-- **Native HLS** (iPhones before iOS 17.1): the browser decides how much to buffer. The element still delays loading, limits the resolution, pauses and unloads.
+- **Native HLS** (iPhones before iOS 17.1): the browser decides how much to buffer. The element still delays loading, limits the resolution and pauses.
 - **Chromium, connection unknown, video playing at once:** the first segment can stay at a lower quality than the rest of the loop. Chromium normally reports its connection speed, so this is rare.
 - **Iframes:** in a frame that scrolls its own content, the element measures its mount and unload margins from the frame's viewport. In a cross-origin frame as tall as its content, browsers ignore observer margins, so the player mounts and unloads at the edge of the viewport.
 - **Content Security Policy:** allow `worker-src blob:` and `media-src blob:` for hls.js, and `connect-src` and `img-src` for `stream.mux.com`, `*.mux.com` and `image.mux.com`.
 - **Battery:** on phones, hls.js converts MPEG-TS segments in JavaScript. The cost is not measured yet.
 - **Billing:** Mux counts every second of video it delivers, watched or not, and DatoCMS bills that as streaming time. This element lowers what it delivers; it can't make an autoplaying video free.
-- **Coming back after an unload:** a player that was destroyed downloads its video again. The browser cache serves it only when Mux answers from the same CDN as before; in one test Mux switched CDN, and 15 seconds were billed twice.
+- **Memory:** every player that was created stays until its element leaves the page; the browser alone decides when to evict its buffer. On a page with dozens of videos, set `unload-margin`. A destroyed player downloads its video again: the browser cache serves it only when Mux answers from the same CDN as before. In one test Mux switched CDN, and 15 seconds were billed twice.
 
 ## Development
 
@@ -285,6 +287,7 @@ npm run test:firefox # real Firefox on macOS
 npm run test:android # Chrome on a running Android emulator or device
 npm run compare      # streaming time and megabytes, compared with Mux Player
 npm run demo-video   # records a side-by-side video against Mux Player over "Fast 4G" (needs ffmpeg and the network)
+npm run demo-safari  # measures both players in Safari in the iOS Simulator, with no window, for the video's Safari card
 npm run demo         # demo page with live figures
 ```
 

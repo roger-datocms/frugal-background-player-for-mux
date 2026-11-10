@@ -457,14 +457,22 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
         hasObserved = true;
         isNear = entry.isIntersecting;
       }),
-      watch({ rootMargin: options.unloadMargin }, (entry) => {
-        isWithinUnloadZone = entry.isIntersecting;
-      }),
       watch({ threshold: VISIBILITY_STEPS }, (entry) => {
         isVisible = visibleShare(entry) >= options.playThreshold;
       }),
       resizeObserver,
     ];
+    const { unloadMargin } = options;
+    // Without an unload margin, a player stays for as long as its element does.
+    isWithinUnloadZone = true;
+    isWithinFrameUnloadZone = false;
+    if (unloadMargin !== null) {
+      observers.push(
+        watch({ rootMargin: unloadMargin }, (entry) => {
+          isWithinUnloadZone = entry.isIntersecting;
+        }),
+      );
+    }
     if (globalThis.self === globalThis.top) return;
     try {
       // With the document as root, the margins grow the frame's own viewport. Old browsers reject that root.
@@ -474,10 +482,14 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
           if (entry.isIntersecting && !isNearInFrame) clearFailure();
           isNearInFrame = entry.isIntersecting;
         }),
-        watch({ root, rootMargin: options.unloadMargin }, (entry) => {
-          isWithinFrameUnloadZone = entry.isIntersecting;
-        }),
       );
+      if (unloadMargin !== null) {
+        observers.push(
+          watch({ root, rootMargin: unloadMargin }, (entry) => {
+            isWithinFrameUnloadZone = entry.isIntersecting;
+          }),
+        );
+      }
     } catch {
       // Without these observers, the player mounts and unloads at the frame's edge.
     }

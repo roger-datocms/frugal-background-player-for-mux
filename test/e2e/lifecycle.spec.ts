@@ -48,7 +48,7 @@ test('buffers only a few seconds ahead while playing, and stops downloading once
   expect(playing.stats!.bufferedAhead).toBeLessThanOrEqual(10.5);
   expect(segments.length).toBeLessThanOrEqual(4);
 
-  // Out of view but within the unload margin: paused, player kept.
+  // Out of view: paused, player kept.
   await scrollTo(page, VIEWPORT_HEIGHT * 2);
   await waitForState(page, id, 'paused');
   await page.waitForTimeout(1000);
@@ -58,12 +58,37 @@ test('buffers only a few seconds ahead while playing, and stops downloading once
   expect((await snapshot(page, id)).hasVideo).toBe(true);
 });
 
-test('destroys the player far from the viewport and rebuilds it on the way back', async ({ page }) => {
+test('keeps the player however far away, and plays on without downloading anything twice', async ({ page }) => {
   const segments = trackSegments(page);
   const id = await addVideo(page, { src: FIXTURES.loop30 }, { top: 100 });
   await waitForState(page, id, 'playing');
+  await waitForTime(page, id, 3);
 
-  // 6 viewports away: outside the default 3-viewport unload margin.
+  await scrollTo(page, VIEWPORT_HEIGHT * 20);
+  await waitForState(page, id, 'paused');
+  await page.waitForTimeout(3000);
+  const away = await snapshot(page, id);
+  expect(away).toMatchObject({ state: 'paused', hasVideo: true });
+  const countWhileAway = segments.length;
+
+  await scrollTo(page, 0);
+  await waitForState(page, id, 'playing');
+  // It resumes where it stopped, from what it already holds.
+  expect((await snapshot(page, id)).currentTime).toBeGreaterThanOrEqual(away.currentTime);
+  await page.waitForTimeout(1000);
+  expect(segments.length).toBe(countWhileAway);
+  test.skip(away.stats?.engine !== 'hls.js', 'the browser controls downloads in native HLS');
+  await waitForTime(page, id, away.currentTime + 6);
+  const fetched = segments.map((segment) => `${segment.rendition}/${segment.index}`);
+  expect(new Set(fetched).size).toBe(fetched.length);
+});
+
+test('with unload-margin, destroys the player far from the viewport and rebuilds it on the way back', async ({ page }) => {
+  const segments = trackSegments(page);
+  const id = await addVideo(page, { src: FIXTURES.loop30, 'unload-margin': '300%' }, { top: 100 });
+  await waitForState(page, id, 'playing');
+
+  // 6 viewports away: outside the 3-viewport unload margin.
   await scrollTo(page, VIEWPORT_HEIGHT * 7);
   await waitForState(page, id, 'idle');
   expect((await snapshot(page, id)).hasVideo).toBe(false);

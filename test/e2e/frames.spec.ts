@@ -53,12 +53,9 @@ for (const kind of ['same-origin', 'cross-origin'] as const) {
 }
 
 test('in a frame as tall as its content, the zones follow the page viewport', async ({ page }) => {
-  const frame = await addFrame(page, { height: 6000 });
+  // Taller than the 7600 px that addVideo grows the body to, so this frame never scrolls.
+  const frame = await addFrame(page, { height: 8000 });
   const id = await addVideo(frame, { src: FIXTURES.loop30 }, { top: 3600 });
-  // addVideo grows the body for scrolling; this frame must not scroll.
-  await frame.evaluate(() => {
-    document.body.style.minHeight = '';
-  });
 
   await page.waitForTimeout(1500);
   expect(await snapshot(frame, id)).toMatchObject({ state: 'idle', hasVideo: false });

@@ -75,7 +75,7 @@
       let isFinished = false;
       let network = { bytes: 0, segments: 0, seconds: 0, delivered: 0, unknown: 0 };
       let players = null;
-      const summary = { billed: 0, delivered: 0, megabytes: 0, segments: 0, unknown: 0, started: '–', quality: '–', best: 0, ahead: 0 };
+      const summary = { billed: 0, delivered: 0, megabytes: 0, segments: 0, unknown: 0, started: '–', startSeconds: null, quality: '–', best: 0, ahead: 0 };
 
       /** The "started playing" text for the current scenario. */
       const describeStart = (players) => {
@@ -107,6 +107,9 @@
         const playing = players.filter(({ state }) => state === 'playing').length;
         byId('state').textContent = players.length === 1 ? STATES[players[0].state] : `${playing} of ${players.length} playing`;
         summary.started = describeStart(players);
+        // Seconds until every video played: from the page load, or from the moment each one scrolled into view.
+        const waits = players.map(({ visibleAt, playingAt }) => (playingAt === null ? null : options.startMode !== 'visible' ? playingAt : visibleAt === null ? null : Math.max(0, playingAt - visibleAt)));
+        summary.startSeconds = waits.every((wait) => wait !== null) ? Math.max(...waits) / 1000 : null;
         byId('started').textContent = summary.started;
         const heights = players.map(({ height }) => (height ? `${height}p` : '–'));
         if (heights.some((height) => height !== '–')) summary.quality = heights.join(' · ');

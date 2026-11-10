@@ -5,11 +5,12 @@
 // The main number is streaming time billed (see delivery.mjs); megabytes are what the visitor downloads.
 //   npm run demo-video                          every scenario, to demo/side-by-side/out/side-by-side.mp4
 //   npm run demo-video -- --only hero,cards     some scenarios
+//   npm run demo-video -- --runs 1              one run per scenario (default 5: one filmed, the rest only measured)
 //   npm run demo-video -- --out ~/demo.mp4      another output file
 import { chromium } from '@playwright/test';
 import { trackDelivery } from './delivery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -118,6 +119,9 @@ const valueOf = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : 
 const only = valueOf('--only')?.split(',');
 const output = resolve(valueOf('--out') ?? join(ROOT, 'demo/side-by-side/out/side-by-side.mp4'));
 const scenarios = SCENARIOS.filter(({ key }) => !only || only.includes(key));
+const runCount = Math.max(1, Number(valueOf('--runs') ?? 5));
+/** Written by demo-safari.mjs; shown as a card when it exists. */
+const SAFARI_RESULTS = join(ROOT, 'demo/side-by-side/out/safari.json');
 const workDir = mkdtempSync(join(tmpdir(), 'demo-video-'));
 
 const sleep = (milliseconds) => new Promise((done) => setTimeout(done, Math.max(0, milliseconds)));
@@ -173,25 +177,56 @@ const introHtml = () => `
 const perThousand = (results) => {
   const hero = results.find(({ scenario }) => scenario.key === 'hero');
   if (!hero) return '';
-  const [today, next] = hero.sides.map(({ billed }) => Math.round((billed * 1000) / 60));
+  const [today, next] = hero.sides.map(({ billed }) => Math.round((billed.median * 1000) / 60));
   return `<div style="font-size:26px;margin-top:22px">1,000 visits like the best case: <b class="today">${today.toLocaleString('en')}</b> against <b class="new">${next.toLocaleString('en')}</b> streaming minutes.</div>`;
 };
 
+/** Real Safari's numbers, from demo-safari.mjs: one table per platform. */
+const safariHtml = ({ measuredAt, runs, platforms }) => {
+  const cell = (value, digits = 0) => (value ? withRange(value, digits, ' s') : '–');
+  const rowsOf = ({ rows }) => {
+    const hero = rows.find(({ scenario }) => scenario === 'hero');
+    const below = rows.find(({ scenario }) => scenario === 'below');
+    // Start times of the hero are left out: later runs find the video in Safari's cache.
+    return [
+      ['Hero: the visitor scrolls on at 8 s. Video held 16 s later', cell(hero.mux.buffered), cell(hero.smarter.buffered)],
+      ['Video three screens down: wait once it scrolls into view', cell(below.mux.start, 1), cell(below.smarter.start, 1)],
+    ];
+  };
+  return `
+  <body style="display:flex;flex-direction:column;justify-content:center;padding:0 110px">
+    <h1 style="font-size:54px;margin:0 0 6px">Safari plays differently</h1>
+    <div style="font-size:27px;margin-bottom:14px">In Safari, Mux Player hands the video to the browser's own player: it preloads nothing, then downloads nearly everything.<br>The new element keeps its own rules there (iOS 17.1 and later).</div>
+    ${platforms
+      .map(
+        (platform) => `
+    <table style="border-collapse:collapse;width:100%;font-size:26px;margin-top:14px">
+      <tr class="muted" style="text-align:left;font-size:21px"><th style="padding:8px 0;width:52%">${escapeHtml(platform.label)} · page ${platform.viewport}</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<smarter-background-video>')}</th></tr>
+      ${rowsOf(platform)
+        .map(([label, today, next]) => `<tr style="border-top:2px solid #23262e"><td style="padding:11px 24px 11px 0">${label}</td><td><b class="today">${today}</b></td><td><b class="new">${next}</b></td></tr>`)
+        .join('')}
+    </table>`,
+      )
+      .join('')}
+    <div class="muted" style="font-size:20px;margin-top:22px">"Held" = seconds of video in the player's buffer: at least that much was delivered. Safari gives no byte counts and no throttling, so the connection is not throttled.<br>Medians of ${runs} runs, with the range · real Safari, opened with simctl · a Simulator is not a real iPhone · ${measuredAt}</div>
+  </body>`;
+};
+
 /** A card of what is tested and what is not, so the numbers are read with their limits. */
-const coverageHtml = () => `
+const coverageHtml = (safari) => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 110px">
     <h1 style="font-size:54px;margin:0 0 8px">One tag, and what stands behind it</h1>
     <div style="font:30px ui-monospace,monospace;margin:14px 0 6px" class="new">${escapeHtml('<smarter-background-video playback-id="…"></smarter-background-video>')}</div>
     <div class="muted" style="font-size:24px">Our last customer guide for the same problems with Mux Player: 437 lines and three helper files, plus a 70-line Safari addendum.</div>
     <div style="display:flex;gap:70px;margin-top:36px;font-size:25px;line-height:1.5">
       <div style="flex:1"><b class="new">Tested</b><br>
-        48 browser tests in Chromium, Firefox and WebKit, 8 on real Mux streams<br>
+        49 browser tests in Chromium, Firefox and WebKit, 8 on real Mux streams<br>
         Real Safari 27, Safari on the iOS 26.2 and 17.5 Simulators<br>
         Real Firefox 159, Chrome 133 and Firefox 159 on an Android 16 emulator<br>
         Next.js 16, Nuxt 4, SvelteKit 3 and Astro 7 apps, with server rendering</div>
       <div style="flex:1"><b class="today">Not yet</b><br>
         Real iPhones and Android phones; battery cost<br>
-        A Safari comparison with Mux Player in this video<br>
+        ${safari ? (safari.platforms.some(({ label }) => label.includes('macOS')) ? '' : 'A comparison with Mux Player in desktop Safari<br>') : 'A Safari comparison with Mux Player in this video<br>'}
         A check of the billed estimate against Mux's delivery report<br>
         No sound, controls, captions, live streams or signed playback<br>
         Version 0.1, in a personal repository, not on npm</div>
@@ -201,7 +236,7 @@ const coverageHtml = () => `
 /** The closing card: one row of final numbers per scenario. */
 const summaryHtml = (results) => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 110px">
-    <h1 style="font-size:54px;margin:0 0 20px">Measured in this recording</h1>
+    <h1 style="font-size:54px;margin:0 0 20px">Measured: ${runCount > 1 ? `medians of ${runCount} runs, with the range` : 'one run'}</h1>
     <table style="border-collapse:collapse;width:100%;font-size:27px">
       <tr class="muted" style="text-align:left;font-size:22px"><th style="padding:10px 0">Scenario</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<smarter-background-video>')}</th></tr>
       ${results
@@ -212,8 +247,8 @@ const summaryHtml = (results) => `
         ${sides
           .map(
             (side, index) => `
-        <td style="padding:13px 24px 13px 0"><b class="${index ? 'new' : 'today'}">${side.billed.toFixed(0)} s billed</b> · ${side.megabytes.toFixed(1)} MB
-          <div class="muted" style="font-size:20px">start ${side.started} · ${scenario.isMany ? side.quality : `up to ${side.best}p`}</div></td>`,
+        <td style="padding:13px 24px 13px 0"><b class="${index ? 'new' : 'today'}">${withRange(side.billed, 0, ' s')} billed</b> · ${side.megabytes.median.toFixed(1)} MB
+          <div class="muted" style="font-size:20px">${scenario.isMany ? 'all playing after' : 'start'} ${withRange(side.start, 1, ' s')} · ${scenario.isMany ? side.quality : `up to ${side.best}p`}</div></td>`,
           )
           .join('')}
       </tr>`,
@@ -221,7 +256,7 @@ const summaryHtml = (results) => `
         .join('')}
     </table>
     ${perThousand(results)}
-    <div class="muted" style="font-size:20px;margin-top:20px">Billed = seconds of video delivered by Mux, which DatoCMS bills as streaming time (above 1080p: three times). Estimated from the segments each page fetched; one run per scenario.<br>${CONDITIONS} · browser cache on · ${new Date().toISOString().slice(0, 10)}<br>Hero footage: Sintel, © Blender Foundation | durian.blender.org, CC BY 3.0</div>
+    <div class="muted" style="font-size:20px;margin-top:20px">Billed = seconds of video delivered by Mux, which DatoCMS bills as streaming time (above 1080p: three times). Estimated from the segments each page fetched. The clips show the first run.<br>${CONDITIONS} · browser cache on · ${new Date().toISOString().slice(0, 10)}<br>Hero footage: Sintel, © Blender Foundation | durian.blender.org, CC BY 3.0</div>
   </body>`;
 
 /**
@@ -251,9 +286,9 @@ const screencast = async (cdp, size, everyNthFrame, framesDir) => {
 
 /**
  * Opens one half: the real page (phone-sized, throttled, bytes counted) and the stage with the live numbers.
- * Each gets its own screencast; `composeScenario` lays the page over the stage's phone screen.
+ * When filmed, each gets its own screencast; `recordScenario` lays the page over the stage's phone screen.
  */
-const openSide = async (browser, side, scenario, dir) => {
+const openSide = async (browser, side, scenario, dir, isFilmed) => {
   const phoneContext = await browser.newContext({ viewport: scenario.viewport ?? PHONE, deviceScaleFactor: 2 });
   const phone = await phoneContext.newPage();
   const phoneCdp = await phoneContext.newCDPSession(phone);
@@ -289,8 +324,9 @@ const openSide = async (browser, side, scenario, dir) => {
     }
   })();
 
-  const phoneCast = await screencast(phoneCdp, scenario.screen ?? PHONE, 1, join(dir, 'phone'));
-  const stageCast = await screencast(await stageContext.newCDPSession(stage), STAGE, 2, join(dir, 'stage'));
+  const idleCast = { frames: [], stop: async () => {} };
+  const phoneCast = isFilmed ? await screencast(phoneCdp, scenario.screen ?? PHONE, 1, join(dir, 'phone')) : idleCast;
+  const stageCast = isFilmed ? await screencast(await stageContext.newCDPSession(stage), STAGE, 2, join(dir, 'stage')) : idleCast;
 
   return {
     phone,
@@ -331,10 +367,43 @@ const stillClip = (image, seconds, file) => {
   ffmpeg('-loop', '1', '-framerate', String(FRAME_RATE), '-t', String(seconds), '-i', image, '-vf', 'scale=out_range=tv,format=yuv420p', ...ENCODE, '-crf', '16', file);
 };
 
+/** Plays a scenario's timeline on both halves at once, closes them, and returns each half's final numbers. */
+const playScenario = async (sides, scenario) => {
+  await sleep(500);
+  const beganAt = Date.now();
+  await Promise.all(sides.map((side) => side.start()));
+  for (const step of scenario.steps ?? []) {
+    await sleep(beganAt + step.at * 1000 - Date.now());
+    await Promise.all(sides.map(({ phone, stage }) => Promise.all([stage.evaluate((text) => window.setEvent(text), step.event), step.run(phone)])));
+  }
+  await sleep(beganAt + scenario.seconds * 1000 - Date.now());
+  const numbers = await Promise.all(sides.map((side) => side.finish()));
+  await sleep(400);
+  const endedAt = Date.now();
+  await Promise.all(sides.map((side) => side.close()));
+  return { numbers, beganAt, endedAt };
+};
+
+/** One more run of a scenario, measured but not filmed. */
+const measureScenario = async (browser, scenario) => {
+  const sides = await Promise.all(SIDES.map((side) => openSide(browser, side, scenario, join(workDir, 'unfilmed'), false)));
+  return (await playScenario(sides, scenario)).numbers;
+};
+
+const median = (values) => [...values].sort((first, second) => first - second)[Math.floor(values.length / 2)];
+/** Median, lowest and highest of one number over a half's runs; null when no run has it. */
+const spread = (runs, name) => {
+  const values = runs.map((run) => run[name]).filter((value) => value !== null);
+  return values.length ? { median: median(values), min: Math.min(...values), max: Math.max(...values) } : null;
+};
+/** "4.2 s (3.9–4.6)", or just the median when every run agrees. */
+const withRange = (value, digits, unit) =>
+  value === null ? '–' : `${value.median.toFixed(digits)}${unit}${value.max.toFixed(digits) === value.min.toFixed(digits) ? '' : ` (${value.min.toFixed(digits)}–${value.max.toFixed(digits)})`}`;
+
 /** Records both halves of one scenario at the same time and returns its clips and final numbers. */
 const recordScenario = async (browser, scenario, number) => {
   const dir = join(workDir, scenario.key);
-  const sides = await Promise.all(SIDES.map((side) => openSide(browser, side, scenario, join(dir, side.player))));
+  const sides = await Promise.all(SIDES.map((side) => openSide(browser, side, scenario, join(dir, side.player), true)));
 
   // Where the stage draws the phone screen, and a mask of its rounded shape.
   const screen = await sides[0].stage.evaluate(() => {
@@ -349,18 +418,7 @@ const recordScenario = async (browser, scenario, number) => {
   await maskPage.screenshot({ path: mask });
   await maskPage.close();
 
-  await sleep(500);
-  const beganAt = Date.now();
-  await Promise.all(sides.map((side) => side.start()));
-  for (const step of scenario.steps ?? []) {
-    await sleep(beganAt + step.at * 1000 - Date.now());
-    await Promise.all(sides.map(({ phone, stage }) => Promise.all([stage.evaluate((text) => window.setEvent(text), step.event), step.run(phone)])));
-  }
-  await sleep(beganAt + scenario.seconds * 1000 - Date.now());
-  const numbers = await Promise.all(sides.map((side) => side.finish()));
-  await sleep(400);
-  const endedAt = Date.now();
-  await Promise.all(sides.map((side) => side.close()));
+  const { numbers, beganAt, endedAt } = await playScenario(sides, scenario);
 
   const inputs = sides.flatMap(({ stageFrames, phoneFrames }, index) => {
     const stageFile = join(dir, `${SIDES[index].player}-stage.mp4`);
@@ -405,24 +463,53 @@ const browser = await chromium.launch();
 try {
   const results = [];
   for (const [index, scenario] of scenarios.entries()) {
-    console.log(`Recording "${scenario.title}" (${scenario.seconds} s)…`);
-    const result = await recordScenario(browser, scenario, index + 1);
-    result.sides.forEach((side, sideIndex) => console.log(`  ${SIDES[sideIndex].name}: ${side.billed.toFixed(1)} s billed, ${side.megabytes.toFixed(1)} MB, ${side.segments} segments, ${side.unknown} unknown, start ${side.started}, ${side.quality}, ${side.ahead.toFixed(0)} s ahead`));
-    results.push(result);
+    console.log(`Recording "${scenario.title}" (${scenario.seconds} s, ${runCount} run${runCount === 1 ? '' : 's'})…`);
+    const filmed = await recordScenario(browser, scenario, index + 1);
+    const runs = [filmed.sides];
+    for (let run = 1; run < runCount; run += 1) runs.push(await measureScenario(browser, scenario));
+    const sides = SIDES.map((side, sideIndex) => {
+      const own = runs.map((run) => run[sideIndex]);
+      const summary = { billed: spread(own, 'billed'), megabytes: spread(own, 'megabytes'), start: spread(own, 'startSeconds'), quality: own[0].quality, best: Math.max(...own.map(({ best }) => best)), runs: own };
+      console.log(`  ${side.name}: ${withRange(summary.billed, 0, ' s')} billed, ${withRange(summary.megabytes, 1, ' MB')}, start ${withRange(summary.start, 1, ' s')}, up to ${summary.best}p, ${own.reduce((total, { unknown }) => total + unknown, 0)} unknown`);
+      return summary;
+    });
+    results.push({ scenario, sides, clips: filmed.clips });
   }
+  const safari = existsSync(SAFARI_RESULTS) ? JSON.parse(readFileSync(SAFARI_RESULTS, 'utf8')) : null;
   const frame = { width: STAGE.width * 2, height: STAGE.height + STRIP_HEIGHT };
-  await shoot(browser, introHtml(), frame, join(workDir, 'intro.png'));
-  stillClip(join(workDir, 'intro.png'), 5, join(workDir, 'intro.mp4'));
-  await shoot(browser, summaryHtml(results), frame, join(workDir, 'summary.png'));
-  stillClip(join(workDir, 'summary.png'), 14, join(workDir, 'summary.mp4'));
-  await shoot(browser, coverageHtml(), frame, join(workDir, 'coverage.png'));
-  stillClip(join(workDir, 'coverage.png'), 12, join(workDir, 'coverage.mp4'));
-  const clips = [join(workDir, 'intro.mp4'), ...results.flatMap(({ clips: scenarioClips }) => scenarioClips), join(workDir, 'summary.mp4'), join(workDir, 'coverage.mp4')];
-  writeFileSync(join(workDir, 'clips.txt'), clips.map((clip) => `file '${clip}'`).join('\n'));
+  /** Renders a card and returns it as a clip of the given length. */
+  const card = async (name, html, seconds) => {
+    await shoot(browser, html, frame, join(workDir, `${name}.png`));
+    stillClip(join(workDir, `${name}.png`), seconds, join(workDir, `${name}.mp4`));
+    return join(workDir, `${name}.mp4`);
+  };
+  // Each chapter starts at its first clip.
+  const chapters = [
+    { title: 'Intro', clips: [await card('intro', introHtml(), 5)] },
+    ...results.map(({ scenario, clips }) => ({ title: scenario.title, clips })),
+    ...(safari ? [{ title: 'Safari and iPhone', clips: [await card('safari', safariHtml(safari), 16)] }] : []),
+    { title: 'Results', clips: [await card('summary', summaryHtml(results), 14)] },
+    { title: 'Tested, and not yet', clips: [await card('coverage', coverageHtml(safari), 12)] },
+  ];
+  const durationOf = (clip) => Number(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', clip], { encoding: 'utf8' }).stdout);
+  let elapsed = 0;
+  const marks = chapters.map(({ title, clips }) => {
+    const mark = { title, start: elapsed };
+    elapsed += clips.reduce((total, clip) => total + durationOf(clip), 0);
+    return { ...mark, end: elapsed };
+  });
+  writeFileSync(join(workDir, 'clips.txt'), chapters.flatMap(({ clips }) => clips).map((clip) => `file '${clip}'`).join('\n'));
+  writeFileSync(
+    join(workDir, 'chapters.txt'),
+    [';FFMETADATA1', 'title=Background video: Mux Player and <smarter-background-video>', ...marks.flatMap(({ title, start, end }) => ['[CHAPTER]', 'TIMEBASE=1/1000', `START=${Math.round(start * 1000)}`, `END=${Math.round(end * 1000)}`, `title=${title.replace(/[=;#\\]/g, '\\$&')}`])].join('\n'),
+  );
   mkdirSync(dirname(output), { recursive: true });
-  ffmpeg('-f', 'concat', '-safe', '0', '-i', join(workDir, 'clips.txt'), ...ENCODE, '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', output);
+  ffmpeg('-f', 'concat', '-safe', '0', '-i', join(workDir, 'clips.txt'), '-i', join(workDir, 'chapters.txt'), '-map', '0:v', '-map_metadata', '1', '-map_chapters', '1', ...ENCODE, '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', output);
+  const timestamp = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+  const chapterList = marks.map(({ title, start }) => `${timestamp(start)} ${title}`).join('\n');
+  writeFileSync(output.replace(/\.mp4$/, '.chapters.txt'), `${chapterList}\n`);
   writeFileSync(output.replace(/\.mp4$/, '.json'), JSON.stringify(results.map(({ scenario, sides }) => ({ scenario: scenario.title, mux: sides[0], smarter: sides[1] })), null, 2));
-  console.log(`\nWrote ${output}`);
+  console.log(`\nChapters:\n${chapterList}\n\nWrote ${output}`);
 } finally {
   await browser.close();
   server.kill();

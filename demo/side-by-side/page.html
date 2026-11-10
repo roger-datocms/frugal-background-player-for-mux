@@ -101,8 +101,10 @@
         records.map((record) => {
           const video = videoOf(record.element);
           let ahead = 0;
+          let buffered = 0;
           if (video) {
             for (let index = 0; index < video.buffered.length; index += 1) {
+              buffered += video.buffered.end(index) - video.buffered.start(index);
               if (video.buffered.start(index) <= video.currentTime + 0.1 && video.buffered.end(index) > video.currentTime) ahead = video.buffered.end(index) - video.currentTime;
             }
           }
@@ -110,10 +112,34 @@
             state: !video ? (record.hadVideo ? 'unloaded' : 'none') : video.paused ? 'paused' : record.isAdvancing ? 'playing' : 'buffering',
             height: video?.videoHeight ?? 0,
             ahead,
+            // Seconds of video the player holds: a lower bound of what was delivered, for browsers without byte counts.
+            buffered,
+            engine: playerKind === 'smarter' ? (record.element?.stats?.engine ?? null) : null,
             visibleAt: record.visibleAt,
             playingAt: record.playingAt,
           };
         });
+
+      // A run that needs no automation: ?plan= holds timed steps, and the page posts its readings to ?report=.
+      // scripts/demo-safari.mjs uses it in the iOS Simulator, where WebDriver would open a window on the Mac.
+      if (params.get('plan')) {
+        const readings = {};
+        for (const step of JSON.parse(params.get('plan'))) {
+          setTimeout(() => {
+            if (step.scrollTop !== undefined) window.scrollTo({ top: step.scrollTop, behavior: 'smooth' });
+            if (step.targetShare !== undefined) {
+              const target = document.querySelector('[data-target]');
+              window.scrollTo({ top: (target.offsetTop - (innerHeight - target.offsetHeight) / 2) * step.targetShare, behavior: 'smooth' });
+            }
+            if (step.read) readings[step.read] = window.probe();
+            if (step.report) {
+              navigator.sendBeacon(params.get('report'), JSON.stringify({ run: params.get('run'), readings, width: innerWidth, height: innerHeight, isHidden: document.hidden, userAgent: navigator.userAgent }));
+              // Leave nothing playing in this tab: the next run opens another one.
+              setTimeout(() => location.replace('about:blank'), 500);
+            }
+          }, Math.max(0, step.at - performance.now()));
+        }
+      }
 
       if (playerKind === 'smarter') {
         await import('/dist/standalone/smarter-background-video.js');

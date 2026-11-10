@@ -9,8 +9,11 @@ export type Options = {
   preload: 'segment' | 'none';
   /** IntersectionObserver margin inside which the player exists. */
   mountMargin: string;
-  /** IntersectionObserver margin outside which the player is destroyed. */
-  unloadMargin: string;
+  /**
+   * IntersectionObserver margin outside which the player is destroyed. Null (the default) never destroys it for
+   * being far away: what it downloaded stays until the browser evicts it, so coming back costs nothing.
+   */
+  unloadMargin: string | null;
   /** Share of the element (or of the viewport, for tall elements) that must be visible to play. */
   playThreshold: number;
   /** Seconds to keep buffered ahead while playing. */
@@ -33,7 +36,7 @@ export type Options = {
 
 export const DEFAULTS = {
   mountMargin: '200%',
-  unloadMargin: '300%',
+  unloadMargin: null,
   playThreshold: 0.5,
   bufferSeconds: 10,
   maxTier: 1080,
@@ -124,14 +127,15 @@ export const readOptions = (get: (name: string) => string | null): Options => {
       ? { kind: 'url', url: src }
       : null;
   const mountMargin = parseMargin(get('mount-margin'), DEFAULTS.mountMargin);
-  const unloadMargin = parseMargin(get('unload-margin'), DEFAULTS.unloadMargin);
+  const requestedUnloadMargin = get('unload-margin');
+  const unloadMargin = requestedUnloadMargin === null || requestedUnloadMargin.trim() === 'none' ? null : parseMargin(requestedUnloadMargin, '300%');
   return {
     source,
     isPriority: has('priority'),
     preload: get('preload') === 'none' ? 'none' : 'segment',
     mountMargin,
     // Unloading inside the mount zone would mount and unload in a loop, so fall back to mounting distance + 1 viewport.
-    unloadMargin: isMarginLarger(unloadMargin, mountMargin)
+    unloadMargin: unloadMargin === null || isMarginLarger(unloadMargin, mountMargin)
       ? unloadMargin
       : `${Number.parseFloat(mountMargin) + (mountMargin.endsWith('%') ? 100 : 1000)}${mountMargin.endsWith('%') ? '%' : 'px'}`,
     playThreshold: Math.min(1, numberOr(get('play-threshold'), DEFAULTS.playThreshold, 0.01)),

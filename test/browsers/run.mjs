@@ -27,7 +27,8 @@ if (!['safari', 'firefox', 'chrome'].includes(browser)) throw new Error(`Unknown
 if (browser === 'chrome' && !isAndroid) throw new Error('Chrome on the desktop is covered by the Playwright tests; use --android.');
 if (browser === 'safari' && isAndroid) throw new Error('Use --browser chrome or --browser firefox with --android.');
 const PORT = 4173;
-const DRIVER_PORT = 4723 + Math.floor(Math.random() * 500);
+// Below 5060: fetch refuses that port and a few above it.
+const DRIVER_PORT = 4723 + Math.floor(Math.random() * 300);
 const XCODE = '/Applications/Xcode.app/Contents/Developer';
 const FIXTURE = '/test/fixtures/loop30/master.m3u8';
 /** A public 10.7 s video from www.datocms.com. */
@@ -108,7 +109,7 @@ try {
         androidDeviceSerial: android.serial,
         androidIntentArguments: ['-a', 'android.intent.action.VIEW', '-d', 'about:blank', '--ez', 'performancetest', 'true'],
       }
-    : { args: args.includes('--headed') ? [] : ['-headless'] };
+    : { args: args.includes('--headed') ? ['-no-remote'] : ['-headless', '-no-remote'] };
   const capabilities =
     browser === 'firefox'
       ? { browserName: 'firefox', 'moz:firefoxOptions': firefoxOptions }
@@ -188,10 +189,14 @@ try {
     check('downloads nothing more over the next loop pass', later.stats?.segments === segmentsBefore && later.state === 'playing', `${later.stats?.segments} segments, state ${later.state}`);
   }
 
-  // 3. Far away: the player is destroyed.
+  // 3. Far away: the player stays by default, and goes with `unload-margin`.
   await run('scrollTo(0, arguments[0])', [Math.round(viewport.height * 9)]);
+  await wait(3000);
+  const kept = await read(hero);
+  check('keeps the player far from the viewport', kept.state === 'paused' && kept.stats !== null, `state ${kept.state}`);
+  await run(`document.getElementById(arguments[0]).setAttribute('unload-margin', '300%')`, [hero]);
   const gone = await until(hero, (now) => now.state === 'idle');
-  check('destroys the player far from the viewport', gone.state === 'idle' && gone.stats === null, `state ${gone.state}`);
+  check('with unload-margin, destroys the player far from the viewport', gone.state === 'idle' && gone.stats === null, `state ${gone.state}`);
 } catch (error) {
   failures += 1;
   console.error(error.message);
