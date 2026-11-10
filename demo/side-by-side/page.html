@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Side-by-side demo page</title>
+    <style>
+      html, body { margin: 0; }
+      html { scrollbar-width: none; }
+      body { font: 15px/1.4 system-ui, sans-serif; color: #1c1d22; background: #fff; }
+      .slot { position: relative; overflow: hidden; background: #e4e5ea; }
+      .slot > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      mux-player { --controls: none; --media-object-fit: cover; }
+      .hero { height: 560px; }
+      .wide { aspect-ratio: 8 / 5; }
+      .cinema { aspect-ratio: 16 / 9; }
+      .label { position: absolute; inset: auto 16px 16px; height: auto; z-index: 1; color: #fff; font-weight: 700; font-size: 26px; line-height: 1.15; text-shadow: 0 1px 10px #000a; }
+      main { padding: 24px 16px 900px; }
+      h2 { margin: 28px 0 12px; font-size: 20px; }
+      .line { height: 12px; margin: 10px 0; border-radius: 6px; background: #e4e5ea; }
+      .line.short { width: 60%; }
+      .block { height: 220px; margin: 20px 0; border-radius: 12px; background: #f0f1f4; }
+      .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .cards .slot { aspect-ratio: 3 / 4; border-radius: 12px; }
+      .rounded { border-radius: 12px; }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      // The page shown in the demo's phone frame. ?player= picks the player, ?scenario= the layout.
+      // Videos are public examples from www.datocms.com.
+      const params = new URLSearchParams(location.search);
+      const playerKind = params.get('player');
+      const IDS = {
+        minute: '41n005I01cshC02vPeSunBhVOYGomfIUOd02',
+        short: 'goGuGfWk00LaymzN28ox44TAz00xOxea8i',
+        loop: '5Tz902WgAavFoB025U5eNZ5fHubUk6tzwa',
+        portrait: 'uzYE02PAHSMwU91m01CoQtM00xMZuLr1Tm3',
+      };
+      const lines = (count) => Array.from({ length: count }, (_, index) => `<div class="line${index % 3 === 2 ? ' short' : ''}"></div>`).join('');
+      const LAYOUTS = {
+        hero: `
+          <div class="slot hero" data-video="minute" data-priority><div class="label">Hero video<br />62 seconds</div></div>
+          <main><h2>Rest of the page</h2>${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}</main>`,
+        below: `
+          <main><h2>Top of the page</h2>${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}
+          <h2>Video, three screens down</h2><div class="slot cinema rounded" data-video="short"></div>${lines(6)}</main>`,
+        cards: `
+          <main><h2>Four card videos</h2><div class="cards">
+            <div class="slot" data-video="short"></div><div class="slot" data-video="loop"></div>
+            <div class="slot" data-video="portrait"></div><div class="slot" data-video="minute"></div>
+          </div>${lines(6)}</main>`,
+        loop: `
+          <div class="slot wide" data-video="loop" data-priority><div class="label">26-second loop</div></div>
+          <main><h2>Rest of the page</h2>${lines(6)}<div class="block"></div>${lines(6)}</main>`,
+      };
+      document.body.innerHTML = LAYOUTS[params.get('scenario')];
+      const slots = [...document.querySelectorAll('.slot')];
+
+      // Timings for the stage's panel, in milliseconds since this page began to load.
+      const records = slots.map((slot) => ({ slot, element: null, visibleAt: null, playingAt: null, lastTime: 0, isAdvancing: false, hadVideo: false }));
+      const visibility = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            const record = records.find(({ slot }) => slot === entry.target);
+            if (entry.intersectionRatio >= 0.5) record.visibleAt ??= performance.now();
+          }
+        },
+        { threshold: [0, 0.5] },
+      );
+      slots.forEach((slot) => visibility.observe(slot));
+
+      /** The inner <video> of either player, once it exists. */
+      const videoOf = (element) => (playerKind === 'smarter' ? element?.video : element?.media?.nativeEl) ?? null;
+      setInterval(() => {
+        for (const record of records) {
+          const video = videoOf(record.element);
+          if (!video) continue;
+          record.hadVideo = true;
+          record.isAdvancing = video.currentTime !== record.lastTime;
+          record.lastTime = video.currentTime;
+          if (!video.paused && video.currentTime > 0) record.playingAt ??= performance.now();
+        }
+      }, 50);
+      window.probe = () =>
+        records.map((record) => {
+          const video = videoOf(record.element);
+          let ahead = 0;
+          if (video) {
+            for (let index = 0; index < video.buffered.length; index += 1) {
+              if (video.buffered.start(index) <= video.currentTime + 0.1 && video.buffered.end(index) > video.currentTime) ahead = video.buffered.end(index) - video.currentTime;
+            }
+          }
+          return {
+            state: !video ? (record.hadVideo ? 'unloaded' : 'none') : video.paused ? 'paused' : record.isAdvancing ? 'playing' : 'buffering',
+            height: video?.videoHeight ?? 0,
+            ahead,
+            visibleAt: record.visibleAt,
+            playingAt: record.playingAt,
+          };
+        });
+
+      if (playerKind === 'smarter') {
+        await import('/dist/standalone/smarter-background-video.js');
+        for (const record of records) {
+          const element = document.createElement('smarter-background-video');
+          element.setAttribute('playback-id', IDS[record.slot.dataset.video]);
+          if ('priority' in record.slot.dataset) element.setAttribute('priority', '');
+          record.slot.prepend(element);
+          record.element = element;
+        }
+      } else {
+        // Mux Player the way the DatoCMS components configure it, plus the usual "play while visible" logic.
+        await import('https://cdn.jsdelivr.net/npm/@mux/mux-player@3.14.1/+esm');
+        for (const record of records) {
+          const element = document.createElement('mux-player');
+          for (const [name, value] of Object.entries({ 'playback-id': IDS[record.slot.dataset.video], 'stream-type': 'on-demand', preload: 'metadata', muted: '', loop: '', playsinline: '', 'disable-tracking': '', 'disable-cookies': '' })) {
+            element.setAttribute(name, value);
+          }
+          new IntersectionObserver(([entry]) => (entry.intersectionRatio >= 0.5 ? element.play().catch(() => {}) : element.pause()), { threshold: [0, 0.5] }).observe(element);
+          element.addEventListener('canplay', () => {
+            const rect = element.getBoundingClientRect();
+            if (rect.top < innerHeight - rect.height / 2 && rect.bottom > rect.height / 2) element.play().catch(() => {});
+          });
+          record.slot.prepend(element);
+          record.element = element;
+        }
+      }
+    </script>
+  </body>
+</html>

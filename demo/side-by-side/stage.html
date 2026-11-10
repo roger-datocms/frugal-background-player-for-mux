@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Side-by-side demo stage</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body { font: 20px/1.3 system-ui, sans-serif; color: #f2f3f5; background: #0e1014; --accent: #9aa0ab; }
+      header { height: 104px; padding: 22px 40px 0; box-sizing: border-box; }
+      .tag { display: inline-block; padding: 2px 10px; border-radius: 6px; font-size: 15px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0e1014; background: var(--accent); }
+      .name { margin-top: 6px; font-size: 26px; font-weight: 700; white-space: nowrap; }
+      .row { display: flex; gap: 36px; padding: 0 40px; }
+      .phone { flex: none; width: 400px; height: 800px; padding: 10px; border-radius: 44px; background: #000; box-shadow: 0 0 0 2px #2a2d35; }
+      #screen { width: 400px; height: 800px; border-radius: 34px; background: #fff; }
+      .stats { flex: 1; min-width: 0; padding-top: 4px; }
+      .clock { font: 700 54px/1 ui-monospace, monospace; letter-spacing: -0.02em; }
+      .event { height: 58px; margin: 14px 0 6px; display: flex; align-items: center; }
+      .event span { padding: 8px 12px; border-radius: 8px; font-size: 18px; font-weight: 600; color: #0e1014; background: #ffd166; }
+      .event span:empty { display: none; }
+      .stat { margin-top: 22px; }
+      .stat small { display: block; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; color: #9aa0ab; }
+      .stat b { display: block; font-size: 30px; font-weight: 700; white-space: nowrap; }
+      .stat.main b { font-size: 60px; line-height: 1.1; color: var(--accent); }
+      .stat i { font-style: normal; font-size: 18px; color: #c9ccd3; }
+      .bar { height: 10px; margin-top: 8px; border-radius: 5px; background: #23262e; overflow: hidden; }
+      .bar div { width: 0; height: 100%; border-radius: 5px; background: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="tag" id="tag"></span>
+      <div class="name" id="name"></div>
+    </header>
+    <div class="row">
+      <div class="phone"><div id="screen"></div></div>
+      <div class="stats">
+        <div class="clock" id="clock">0.0 s</div>
+        <div class="event"><span id="event"></span></div>
+        <div class="stat main">
+          <small>Video data downloaded</small>
+          <b id="megabytes">0.0 MB</b>
+          <div class="bar"><div id="megabytes-bar"></div></div>
+          <i id="segments">0 segments</i>
+        </div>
+        <div class="stat"><small>State</small><b id="state">–</b></div>
+        <div class="stat"><small id="started-label">Started playing after</small><b id="started">–</b></div>
+        <div class="stat"><small>Picture quality</small><b id="quality">–</b></div>
+        <div class="stat">
+          <small id="ahead-label">Buffered ahead</small>
+          <b id="ahead">–</b>
+          <div class="bar"><div id="ahead-bar"></div></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      // One half of the side-by-side demo: a phone frame and a panel of live numbers.
+      // scripts/demo-video.mjs records the real page separately and lays it over #screen. It drives this
+      // panel through setup(), start(), update(), setEvent() and finish().
+      const byId = (id) => document.getElementById(id);
+      const seconds = (milliseconds) => `${(milliseconds / 1000).toFixed(1)} s`;
+      const STATES = { none: 'No player yet', unloaded: 'Unloaded', paused: 'Paused', playing: 'Playing', buffering: 'Waiting for data' };
+      let options = {};
+      let startedAt = null;
+      let isFinished = false;
+      let network = { bytes: 0, segments: 0 };
+      let players = null;
+      const summary = { megabytes: 0, segments: 0, started: '–', quality: '–', ahead: 0 };
+
+      /** The "started playing" text for the current scenario. */
+      const describeStart = (players) => {
+        if (options.startMode === 'visible') {
+          const [{ visibleAt, playingAt }] = players;
+          if (visibleAt === null) return '–';
+          return playingAt === null ? 'waiting…' : seconds(Math.max(0, playingAt - visibleAt));
+        }
+        const starts = players.map(({ playingAt }) => playingAt).filter((time) => time !== null);
+        if (!starts.length) return '–';
+        if (players.length === 1) return seconds(starts[0]);
+        return starts.length === players.length ? `${seconds(Math.min(...starts))} to ${seconds(Math.max(...starts))}` : `${starts.length} of ${players.length} started`;
+      };
+
+      const render = () => {
+        if (startedAt === null || isFinished) return;
+        byId('clock').textContent = seconds(performance.now() - startedAt);
+        summary.megabytes = network.bytes / 1e6;
+        summary.segments = network.segments;
+        byId('megabytes').textContent = `${summary.megabytes.toFixed(1)} MB`;
+        byId('megabytes-bar').style.width = `${Math.min(100, (summary.megabytes / options.maxMegabytes) * 100)}%`;
+        byId('segments').textContent = `${network.segments} segment${network.segments === 1 ? '' : 's'}`;
+        if (!players) return;
+        const playing = players.filter(({ state }) => state === 'playing').length;
+        byId('state').textContent = players.length === 1 ? STATES[players[0].state] : `${playing} of ${players.length} playing`;
+        summary.started = describeStart(players);
+        byId('started').textContent = summary.started;
+        const heights = players.map(({ height }) => (height ? `${height}p` : '–'));
+        if (heights.some((height) => height !== '–')) summary.quality = heights.join(' · ');
+        byId('quality').textContent = heights.join(' · ');
+        summary.ahead = players.reduce((total, { ahead }) => total + ahead, 0);
+        byId('ahead').textContent = `${summary.ahead.toFixed(0)} s`;
+        byId('ahead-bar').style.width = `${Math.min(100, (summary.ahead / options.maxAhead) * 100)}%`;
+      };
+      setInterval(render, 100);
+
+      window.setup = (given) => {
+        options = given;
+        document.body.style.setProperty('--accent', given.accent);
+        byId('tag').textContent = given.tag;
+        byId('name').textContent = given.name;
+        byId('started-label').textContent = given.startMode === 'visible' ? 'Started after scrolling into view' : 'Started playing after';
+        byId('ahead-label').textContent = given.isMany ? 'Buffered ahead, all videos' : 'Buffered ahead';
+      };
+      window.start = () => {
+        startedAt = performance.now();
+      };
+      /** Takes the page's probe() result and the video bytes counted so far. */
+      window.update = (probed, bytes, segments) => {
+        players = probed;
+        network = { bytes, segments };
+      };
+      window.setEvent = (text) => {
+        byId('event').textContent = text;
+      };
+      /** Stops the panel on its last numbers and returns them. */
+      window.finish = (clock) => {
+        render();
+        byId('clock').textContent = clock;
+        isFinished = true;
+        return summary;
+      };
+    </script>
+  </body>
+</html>

@@ -42,7 +42,8 @@
     "test:firefox": "npm run build && node test/browsers/run.mjs --browser firefox",
     "test:android": "npm run build && node test/browsers/run.mjs --android",
     "test:frameworks": "node test/frameworks/run.mjs",
-    "compare": "npm run build && node scripts/compare.mjs"
+    "compare": "npm run build && node scripts/compare.mjs",
+    "demo-video": "npm run build && node scripts/demo-video.mjs"
   },
   "dependencies": {
     "hls.js": "^1.5.0"

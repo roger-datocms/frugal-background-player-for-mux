@@ -14,3 +14,4 @@ test/frameworks/*/build
 next-env.d.ts
 # Written by `next dev` on every run
 test/frameworks/next/AGENTS.md
+demo/side-by-side/out

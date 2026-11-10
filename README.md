@@ -244,7 +244,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 
 | Browser | Engine used | How it was tested |
 |---|---|---|
-| Chromium 153 | hls.js | 43 automated browser tests, plus 8 against real Mux streams |
+| Chromium 153 | hls.js | 46 automated browser tests, plus 8 against real Mux streams |
 | Firefox (Playwright build) | hls.js | The same tests |
 | WebKit (Playwright build, macOS) | hls.js | The same tests |
 | Chromium as a Pixel 7, WebKit as an iPhone 15 | hls.js | 5 tests with a phone's screen size, pixel density and touch input. These are desktop engines, not phones. |
@@ -262,7 +262,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 - **No sound, controls, captions or live streams.** Use Mux Player for those.
 - **Native HLS** (iPhones before iOS 17.1): the browser decides how much to buffer. The element still delays loading, limits the resolution, pauses and unloads.
 - **Chromium, connection unknown, video playing at once:** the first segment can stay at a lower quality than the rest of the loop. Chromium normally reports its connection speed, so this is rare.
-- **Cross-origin iframes:** browsers ignore observer margins there, so the player mounts and unloads at the edge of the viewport.
+- **Iframes:** in a frame that scrolls its own content, the element measures its mount and unload margins from the frame's viewport. In a cross-origin frame as tall as its content, browsers ignore observer margins, so the player mounts and unloads at the edge of the viewport.
 - **Content Security Policy:** allow `worker-src blob:` and `media-src blob:` for hls.js, and `connect-src` and `img-src` for `stream.mux.com`, `*.mux.com` and `image.mux.com`.
 - **Battery:** on phones, hls.js converts MPEG-TS segments in JavaScript. The cost is not measured yet.
 - **Billing:** Mux bills the video it delivers, watched or not. This element lowers what it delivers; it can't make an autoplaying video free.
@@ -278,6 +278,7 @@ npm run test:safari  # real Safari on macOS; add `-- --ios` for the iOS Simulato
 npm run test:firefox # real Firefox on macOS
 npm run test:android # Chrome on a running Android emulator or device
 npm run compare      # the byte comparison with Mux Player
+npm run demo-video   # records a side-by-side video against Mux Player over "Fast 4G" (needs ffmpeg and the network)
 npm run demo         # demo page with live figures
 ```
 
