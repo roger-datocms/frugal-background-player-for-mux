@@ -1,4 +1,7 @@
-import { expect, type Page, type Request } from '@playwright/test';
+import { expect, type Frame, type Page, type Request } from '@playwright/test';
+
+/** A page, or a frame inside one. */
+export type Scope = Page | Frame;
 
 export const FIXTURES = {
   /** 30 s, 6 segments of 5 s, renditions 480×270, 960×540 and 1920×1080, MPEG-TS. */
@@ -49,7 +52,7 @@ export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwid
  * @param style - Inline CSS of the element; defaults to a 640×360 box
  * @returns The element's id
  */
-export const addVideo = async (page: Page, attributes: Attributes, { top = 0, style = 'width: 640px; height: 360px;' } = {}): Promise<string> =>
+export const addVideo = async (page: Scope, attributes: Attributes, { top = 0, style = 'width: 640px; height: 360px;' } = {}): Promise<string> =>
   page.evaluate(
     ({ attributes, top, style }) => {
       const element = document.createElement('smarter-background-video');
@@ -107,7 +110,7 @@ type Snapshot = {
 };
 
 /** Reads the element's public state in one round trip. */
-export const snapshot = async (page: Page, id: string): Promise<Snapshot> =>
+export const snapshot = async (page: Scope, id: string): Promise<Snapshot> =>
   page.evaluate((id) => {
     const element = document.getElementById(id) as HTMLElement & {
       state: string;
@@ -129,16 +132,16 @@ export const snapshot = async (page: Page, id: string): Promise<Snapshot> =>
   }, id);
 
 /** Waits until the element reports a state. */
-export const waitForState = async (page: Page, id: string, state: string, timeout = 20_000): Promise<void> => {
+export const waitForState = async (page: Scope, id: string, state: string, timeout = 20_000): Promise<void> => {
   await expect.poll(async () => (await snapshot(page, id)).state, { timeout, message: `#${id} should become ${state}` }).toBe(state);
 };
 
 /** Waits until the playhead has moved past `seconds`. */
-export const waitForTime = async (page: Page, id: string, seconds: number, timeout = 30_000): Promise<void> => {
+export const waitForTime = async (page: Scope, id: string, seconds: number, timeout = 30_000): Promise<void> => {
   await expect.poll(async () => (await snapshot(page, id)).currentTime, { timeout }).toBeGreaterThan(seconds);
 };
 
-export const scrollTo = async (page: Page, y: number): Promise<void> => {
+export const scrollTo = async (page: Scope, y: number): Promise<void> => {
   await page.evaluate((y) => window.scrollTo(0, y), y);
 };
 

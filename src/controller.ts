@@ -68,6 +68,9 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   let hasObserved = false;
   let isNear = false;
   let isWithinUnloadZone = true;
+  // The same two zones measured against this document's own viewport. Only used inside a scrolling frame.
+  let isNearInFrame = false;
+  let isWithinFrameUnloadZone = false;
   let isVisible = false;
 
   // The player, while one exists.
@@ -371,14 +374,27 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     update();
   };
 
+  /**
+   * True when this document sits in a frame that scrolls its own content. A browser clips the margins of an
+   * ordinary observer to the frame, so there they never reach past the frame's edge.
+   */
+  const isScrollingFrame = (): boolean => {
+    if (globalThis.self === globalThis.top) return false;
+    const scroller = host.ownerDocument.scrollingElement;
+    return scroller !== null && (scroller.scrollHeight > scroller.clientHeight + 1 || scroller.scrollWidth > scroller.clientWidth + 1);
+  };
+
   /** Brings the player in line with the current facts. Safe to call at any time. */
   const update = (): void => {
     if (!isConnected) return;
     const canMount = options.source !== null && isMotionAllowed() && !hasFailed;
-    if (video && (!canMount || !isWithinUnloadZone)) {
+    const isFramed = isScrollingFrame();
+    const isNearby = isNear || (isFramed && isNearInFrame);
+    const isKept = isWithinUnloadZone || (isFramed && isWithinFrameUnloadZone);
+    if (video && (!canMount || !isKept)) {
       log('unmounting');
       unmount();
-    } else if (!video && canMount && isWithinUnloadZone && (isNear || (options.isPriority && !hasObserved))) {
+    } else if (!video && canMount && isKept && (isNearby || (options.isPriority && !hasObserved))) {
       void mount();
     }
 
@@ -448,6 +464,22 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       }),
       resizeObserver,
     ];
+    if (globalThis.self === globalThis.top) return;
+    try {
+      // With the document as root, the margins grow the frame's own viewport. Old browsers reject that root.
+      const root = host.ownerDocument;
+      observers.push(
+        watch({ root, rootMargin: options.mountMargin }, (entry) => {
+          if (entry.isIntersecting && !isNearInFrame) clearFailure();
+          isNearInFrame = entry.isIntersecting;
+        }),
+        watch({ root, rootMargin: options.unloadMargin }, (entry) => {
+          isWithinFrameUnloadZone = entry.isIntersecting;
+        }),
+      );
+    } catch {
+      // Without these observers, the player mounts and unloads at the frame's edge.
+    }
   };
 
   const onOnline = (): void => {
@@ -498,6 +530,8 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       hasObserved = false;
       isNear = false;
       isWithinUnloadZone = true;
+      isNearInFrame = false;
+      isWithinFrameUnloadZone = false;
       isVisible = false;
       updatePoster();
       updateSizer();
