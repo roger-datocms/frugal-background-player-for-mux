@@ -1,7 +1,8 @@
 // Measures video bytes downloaded by Mux Player and by <smarter-background-video> in three visitor scenarios.
 // Chromium, 2× screen, browser cache off (so every re-request counts), real Mux streams from www.datocms.com.
-//   node scripts/compare.mjs        (needs `npm run build` first, and the test server on port 4173)
+//   npm run compare
 import { chromium } from '@playwright/test';
+import { spawn } from 'node:child_process';
 
 const BASE = 'http://localhost:4173/test/pages/compare.html';
 /** 61.7 s, up to 1656×1080. */
@@ -62,6 +63,8 @@ const measure = async (browser, player, scenario) => {
   return { megabytes: bytes / 1_000_000, count };
 };
 
+const server = spawn(process.execPath, ['test/server.mjs'], { stdio: 'ignore' });
+await new Promise((resolve) => setTimeout(resolve, 1000));
 const browser = await chromium.launch();
 console.log('| Scenario | Mux Player 3.14.1 | smarter-background-video |');
 console.log('|---|---|---|');
@@ -71,3 +74,4 @@ for (const scenario of SCENARIOS) {
   console.log(`| ${scenario.name} | ${cell(mux)} | ${cell(smarter)} |`);
 }
 await browser.close();
+server.kill();

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>smarter-background-video demo</title>
+    <style>
+      :root { color-scheme: light dark; --fg: #1a1a1a; --bg: #fff; --muted: #666; --line: #ddd; }
+      @media (prefers-color-scheme: dark) { :root { --fg: #eee; --bg: #111; --muted: #999; --line: #333; } }
+      body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+      .hero { position: relative; height: 80vh; color: #fff; }
+      .hero smarter-background-video { position: absolute; inset: 0; }
+      .hero div { position: absolute; left: 16px; right: 16px; bottom: 32px; text-shadow: 0 1px 8px #000; }
+      h1 { font-size: clamp(28px, 6vw, 56px); margin: 0; }
+      main { max-width: 960px; margin: 0 auto; padding: 32px 16px 50vh; }
+      p { color: var(--muted); }
+      .spacer { height: 260vh; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 12px; margin: 32px 0; }
+      .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
+      .cards smarter-background-video { border-radius: 12px; }
+      #panel { position: fixed; right: 12px; bottom: 12px; z-index: 2; max-width: calc(100vw - 24px); padding: 10px 12px; font: 12px/1.5 ui-monospace, monospace; color: #fff; background: #000c; border-radius: 10px; }
+      #panel table { border-collapse: collapse; }
+      #panel td, #panel th { padding: 0 8px 0 0; text-align: left; white-space: nowrap; }
+      #panel button { margin-top: 6px; font: inherit; }
+    </style>
+    <script type="module" src="/dist/standalone/smarter-background-video.js"></script>
+  </head>
+  <body>
+    <!-- Videos are public examples from www.datocms.com. -->
+    <section class="hero">
+      <smarter-background-video playback-id="41n005I01cshC02vPeSunBhVOYGomfIUOd02" priority></smarter-background-video>
+      <div>
+        <h1>A hero that buffers ten seconds, not sixty</h1>
+        <p style="color: #fff">Open the Network panel, filter by "mux", and scroll.</p>
+      </div>
+    </section>
+    <main>
+      <p>
+        The hero above is a 62-second video. The player keeps about ten seconds buffered ahead and stops downloading
+        when you scroll away. The cards below don't exist yet: their players are created two screens before they
+        appear, and each preloads one segment.
+      </p>
+      <div class="spacer">Keep scrolling. The cards mount about here.</div>
+      <div class="cards">
+        <smarter-background-video playback-id="goGuGfWk00LaymzN28ox44TAz00xOxea8i" aspect-ratio="16/9"></smarter-background-video>
+        <smarter-background-video playback-id="5Tz902WgAavFoB025U5eNZ5fHubUk6tzwa" aspect-ratio="8/5" clip-end="10"></smarter-background-video>
+        <smarter-background-video playback-id="uzYE02PAHSMwU91m01CoQtM00xMZuLr1Tm3" aspect-ratio="3/4"></smarter-background-video>
+      </div>
+      <p>The first card is an 11-second loop: it downloads once and then loops from memory. The second is a 26-second video clipped to its first 10 seconds. The third is a portrait video.</p>
+    </main>
+    <div id="panel" aria-live="off">
+      <table>
+        <thead><tr><th>#</th><th>state</th><th>engine</th><th>quality</th><th>ahead</th><th>downloaded</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <button type="button" id="toggle">Pause all</button>
+    </div>
+    <script type="module">
+      const players = [...document.querySelectorAll('smarter-background-video')];
+      const body = document.querySelector('#panel tbody');
+      const render = () => {
+        body.replaceChildren(
+          ...players.map((player, index) => {
+            const stats = player.stats;
+            const row = document.createElement('tr');
+            const cells = [
+              index + 1,
+              player.state,
+              stats?.engine ?? '–',
+              stats?.height ? `${stats.height}p${stats.capHeight ? ` (max ${stats.capHeight}p)` : ''}` : '–',
+              stats ? `${stats.bufferedAhead.toFixed(1)} s` : '–',
+              stats?.engine === 'hls.js' ? `${stats.segments} seg, ${(stats.bytes / 1e6).toFixed(1)} MB${stats.isFullyBuffered ? ' ✓ complete' : ''}` : '–',
+            ];
+            cells.forEach((text) => {
+              const cell = document.createElement('td');
+              cell.textContent = String(text);
+              row.append(cell);
+            });
+            return row;
+          }),
+        );
+      };
+      setInterval(render, 500);
+      // WCAG 2.2.2: moving content that starts by itself needs a way to pause it.
+      const toggle = document.getElementById('toggle');
+      toggle.addEventListener('click', () => {
+        const isPausing = toggle.textContent === 'Pause all';
+        players.forEach((player) => (isPausing ? player.pause() : player.play()));
+        toggle.textContent = isPausing ? 'Resume all' : 'Pause all';
+      });
+    </script>
+  </body>
+</html>

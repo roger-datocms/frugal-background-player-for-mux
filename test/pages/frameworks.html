@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>One element in React 18, React 19 and Vue 3</title>
+    <style>
+      section { display: inline-block; margin: 8px; width: 300px; }
+    </style>
+  </head>
+  <body>
+    <section id="html">
+      <smarter-background-video src="/test/fixtures/loop10-cmaf/master.m3u8" aspect-ratio="16/9" paused="false"></smarter-background-video>
+    </section>
+    <section id="react18"></section>
+    <section id="react19"></section>
+    <section id="vue"></section>
+    <script type="module">
+      import '/dist/standalone/smarter-background-video.js';
+      const src = '/test/fixtures/loop10-cmaf/master.m3u8';
+
+      // React 18 passes every prop to a custom element as an attribute, so `paused: false` becomes paused="false".
+      const React18 = (await import('https://esm.sh/react@18.3.1')).default;
+      const { createRoot: createRoot18 } = await import('https://esm.sh/react-dom@18.3.1/client');
+      createRoot18(document.getElementById('react18')).render(
+        React18.createElement('smarter-background-video', { src, 'aspect-ratio': '16/9', paused: false }),
+      );
+
+      const React19 = (await import('https://esm.sh/react@19.1.0')).default;
+      const { createRoot: createRoot19 } = await import('https://esm.sh/react-dom@19.1.0/client?deps=react@19.1.0');
+      createRoot19(document.getElementById('react19')).render(
+        React19.createElement('smarter-background-video', { src, 'aspect-ratio': '16/9', paused: false, onstatechange: (event) => (window.react19States = [...(window.react19States ?? []), event.detail.state]) }),
+      );
+
+      const { createApp, h } = await import('https://esm.sh/vue@3.5.13');
+      createApp({ render: () => h('smarter-background-video', { src, 'aspect-ratio': '16/9', paused: false }) }).mount('#vue');
+      window.frameworksReady = true;
+    </script>
+  </body>
+</html>
