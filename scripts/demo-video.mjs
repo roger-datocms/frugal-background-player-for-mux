@@ -1,10 +1,12 @@
 // Records a side-by-side video: Mux Player as the DatoCMS components configure it, next to
 // <smarter-background-video>, in several visitor scenarios. Both run in Chromium on a 2× phone-sized
 // page, throttled to DevTools' "Fast 4G" preset, with the browser cache on. Needs ffmpeg.
+// The main number is streaming time billed (see delivery.mjs); megabytes are what the visitor downloads.
 //   npm run demo-video                          every scenario, to demo/side-by-side/out/side-by-side.mp4
 //   npm run demo-video -- --only hero,cards     some scenarios
 //   npm run demo-video -- --out ~/demo.mp4      another output file
 import { chromium } from '@playwright/test';
+import { trackDelivery } from './delivery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
@@ -37,7 +39,7 @@ const SCENARIOS = [
     title: 'A 62-second hero video',
     subtitle: 'The visitor watches for a few seconds, then scrolls on.',
     seconds: 24,
-    maxMegabytes: 12,
+    maxBilled: 70,
     maxAhead: 60,
     steps: [{ at: 8, event: 'The visitor scrolls on', run: (page) => page.evaluate(() => window.scrollTo({ top: 1700, behavior: 'smooth' })) }],
   },
@@ -47,7 +49,7 @@ const SCENARIOS = [
     subtitle: 'The visitor reads the top of the page, then scrolls down to the video.',
     seconds: 22,
     startMode: 'visible',
-    maxMegabytes: 6,
+    maxBilled: 20,
     maxAhead: 12,
     // Four swipes, as a reader scrolls. The last one centers the video.
     steps: [0.25, 0.5, 0.75, 1].map((share, index) => ({
@@ -66,7 +68,7 @@ const SCENARIOS = [
     subtitle: 'Each card is 182 px wide.',
     seconds: 24,
     isMany: true,
-    maxMegabytes: 24,
+    maxBilled: 160,
     maxAhead: 120,
   },
   {
@@ -75,7 +77,7 @@ const SCENARIOS = [
     subtitle: 'It plays three times in 80 seconds, in a 400 px wide box.',
     seconds: 80,
     speed: 4,
-    maxMegabytes: 16,
+    maxBilled: 45,
     maxAhead: 30,
   },
 ];
@@ -132,7 +134,8 @@ const introHtml = () => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 160px">
     <h1 style="font-size:76px;margin:0 0 28px">Background video on a phone, over 4G</h1>
     <div style="font-size:40px"><span class="today">Left: Mux Player 3.14.1, as the DatoCMS video components set it up</span><br><span class="new">Right: ${escapeHtml('<smarter-background-video>')}</span></div>
-    <div class="muted" style="font-size:28px;margin-top:40px">${CONDITIONS}<br>Browser cache on. Both sides run at the same time, on the same videos.</div>
+    <div style="font-size:30px;margin-top:40px">DatoCMS bills streaming time: every second of video that Mux delivers, watched or not.<br>Megabytes are what the visitor's connection carries. Up to 1080p, they don't change the bill.</div>
+    <div class="muted" style="font-size:26px;margin-top:32px">${CONDITIONS}<br>Browser cache on. Both sides run at the same time, on the same videos.</div>
   </body>`;
 
 /** The closing card: one row of final numbers per scenario. */
@@ -149,7 +152,7 @@ const summaryHtml = (results) => `
         ${sides
           .map(
             (side, index) => `
-        <td style="padding:16px 24px 16px 0"><b class="${index ? 'new' : 'today'}">${side.megabytes.toFixed(1)} MB</b> in ${side.segments} segment${side.segments === 1 ? '' : 's'}
+        <td style="padding:16px 24px 16px 0"><b class="${index ? 'new' : 'today'}">${side.billed.toFixed(0)} s billed</b> · ${side.megabytes.toFixed(1)} MB
           <div class="muted" style="font-size:21px">start ${side.started} · ${side.quality}</div></td>`,
           )
           .join('')}
@@ -157,11 +160,15 @@ const summaryHtml = (results) => `
         )
         .join('')}
     </table>
-    <div class="muted" style="font-size:21px;margin-top:30px">${CONDITIONS} · browser cache on · ${new Date().toISOString().slice(0, 10)}</div>
+    <div class="muted" style="font-size:21px;margin-top:30px">Billed = seconds of video delivered by Mux, which DatoCMS bills as streaming time. Estimated from the segments each page fetched.<br>${CONDITIONS} · browser cache on · ${new Date().toISOString().slice(0, 10)}<br>Hero footage: Sintel, © Blender Foundation | durian.blender.org, CC BY 3.0</div>
   </body>`;
 
-/** Starts a JPEG screencast of a page. Returns its frames (file and wall-clock time) and a stop function. */
-const screencast = async (cdp, size, framesDir) => {
+/**
+ * Starts a JPEG screencast of a page. Returns its frames (file and wall-clock time) and a stop function.
+ * Chromium sends a frame only when the page changes. So `everyNthFrame` above 1 can drop the last change of a
+ * page that then stays still; use it only for pages that keep changing.
+ */
+const screencast = async (cdp, size, everyNthFrame, framesDir) => {
   mkdirSync(framesDir, { recursive: true });
   const frames = [];
   const writes = [];
@@ -171,7 +178,7 @@ const screencast = async (cdp, size, framesDir) => {
     writes.push(writeFile(file, Buffer.from(data, 'base64')));
     cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height, everyNthFrame: 2 });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height, everyNthFrame });
   return {
     frames,
     stop: async () => {
@@ -192,20 +199,7 @@ const openSide = async (browser, side, scenario, dir) => {
   await phoneCdp.send('Network.enable');
   await phoneCdp.send('Network.emulateNetworkConditions', FAST_4G);
 
-  // Bytes of video segments that came over the network. Cached responses count as zero.
-  const received = new Map();
-  let segments = 0;
-  phoneCdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
-    if (/\.mux\.com\/v1\/chunk\//.test(request.url)) received.set(requestId, 0);
-  });
-  phoneCdp.on('Network.dataReceived', ({ requestId, encodedDataLength }) => {
-    if (received.has(requestId)) received.set(requestId, received.get(requestId) + encodedDataLength);
-  });
-  phoneCdp.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
-    if (!received.has(requestId)) return;
-    received.set(requestId, encodedDataLength);
-    if (encodedDataLength > 0) segments += 1;
-  });
+  const delivery = trackDelivery(phoneCdp);
 
   const stageContext = await browser.newContext({ viewport: STAGE });
   const stage = await stageContext.newPage();
@@ -216,15 +210,14 @@ const openSide = async (browser, side, scenario, dir) => {
     accent: side.accent,
     startMode: scenario.startMode ?? 'load',
     isMany: Boolean(scenario.isMany),
-    maxMegabytes: scenario.maxMegabytes,
+    maxBilled: scenario.maxBilled,
     maxAhead: scenario.maxAhead,
   });
 
   /** Copies the page's player states and the byte count to the stage. */
   const relay = async () => {
     const players = await phone.evaluate(() => window.probe?.() ?? null).catch(() => null);
-    const bytes = [...received.values()].reduce((total, value) => total + value, 0);
-    await stage.evaluate(([probed, total, count]) => window.update(probed, total, count), [players, bytes, segments]).catch(() => {});
+    await stage.evaluate(([probed, totals]) => window.update(probed, totals), [players, delivery.totals()]).catch(() => {});
   };
   let isRelaying = true;
   const relayLoop = (async () => {
@@ -234,8 +227,8 @@ const openSide = async (browser, side, scenario, dir) => {
     }
   })();
 
-  const phoneCast = await screencast(phoneCdp, { width: PHONE.width * 2, height: PHONE.height * 2 }, join(dir, 'phone'));
-  const stageCast = await screencast(await stageContext.newCDPSession(stage), STAGE, join(dir, 'stage'));
+  const phoneCast = await screencast(phoneCdp, PHONE, 1, join(dir, 'phone'));
+  const stageCast = await screencast(await stageContext.newCDPSession(stage), STAGE, 2, join(dir, 'stage'));
 
   return {
     phone,
@@ -351,7 +344,7 @@ try {
   for (const [index, scenario] of scenarios.entries()) {
     console.log(`Recording "${scenario.title}" (${scenario.seconds} s)…`);
     const result = await recordScenario(browser, scenario, index + 1);
-    result.sides.forEach((side, sideIndex) => console.log(`  ${SIDES[sideIndex].name}: ${side.megabytes.toFixed(1)} MB, ${side.segments} segments, start ${side.started}, ${side.quality}, ${side.ahead.toFixed(0)} s ahead`));
+    result.sides.forEach((side, sideIndex) => console.log(`  ${SIDES[sideIndex].name}: ${side.billed.toFixed(1)} s billed, ${side.megabytes.toFixed(1)} MB, ${side.segments} segments, ${side.unknown} unknown, start ${side.started}, ${side.quality}, ${side.ahead.toFixed(0)} s ahead`));
     results.push(result);
   }
   const frame = { width: STAGE.width * 2, height: STAGE.height + STRIP_HEIGHT };

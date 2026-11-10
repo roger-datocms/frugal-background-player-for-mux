@@ -37,10 +37,10 @@
         <div class="clock" id="clock">0.0 s</div>
         <div class="event"><span id="event"></span></div>
         <div class="stat main">
-          <small>Video data downloaded</small>
-          <b id="megabytes">0.0 MB</b>
-          <div class="bar"><div id="megabytes-bar"></div></div>
-          <i id="segments">0 segments</i>
+          <small>Streaming time billed</small>
+          <b id="billed">0 s</b>
+          <div class="bar"><div id="billed-bar"></div></div>
+          <i id="megabytes">0.0 MB downloaded</i>
         </div>
         <div class="stat"><small>State</small><b id="state">–</b></div>
         <div class="stat"><small id="started-label">Started playing after</small><b id="started">–</b></div>
@@ -62,9 +62,9 @@
       let options = {};
       let startedAt = null;
       let isFinished = false;
-      let network = { bytes: 0, segments: 0 };
+      let network = { bytes: 0, segments: 0, seconds: 0, unknown: 0 };
       let players = null;
-      const summary = { megabytes: 0, segments: 0, started: '–', quality: '–', ahead: 0 };
+      const summary = { billed: 0, megabytes: 0, segments: 0, unknown: 0, started: '–', quality: '–', ahead: 0 };
 
       /** The "started playing" text for the current scenario. */
       const describeStart = (players) => {
@@ -82,11 +82,13 @@
       const render = () => {
         if (startedAt === null || isFinished) return;
         byId('clock').textContent = seconds(performance.now() - startedAt);
+        summary.billed = network.seconds;
         summary.megabytes = network.bytes / 1e6;
         summary.segments = network.segments;
-        byId('megabytes').textContent = `${summary.megabytes.toFixed(1)} MB`;
-        byId('megabytes-bar').style.width = `${Math.min(100, (summary.megabytes / options.maxMegabytes) * 100)}%`;
-        byId('segments').textContent = `${network.segments} segment${network.segments === 1 ? '' : 's'}`;
+        summary.unknown = network.unknown;
+        byId('billed').textContent = `${summary.billed.toFixed(0)} s`;
+        byId('billed-bar').style.width = `${Math.min(100, (summary.billed / options.maxBilled) * 100)}%`;
+        byId('megabytes').textContent = `${summary.megabytes.toFixed(1)} MB downloaded`;
         if (!players) return;
         const playing = players.filter(({ state }) => state === 'playing').length;
         byId('state').textContent = players.length === 1 ? STATES[players[0].state] : `${playing} of ${players.length} playing`;
@@ -112,10 +114,10 @@
       window.start = () => {
         startedAt = performance.now();
       };
-      /** Takes the page's probe() result and the video bytes counted so far. */
-      window.update = (probed, bytes, segments) => {
+      /** Takes the page's probe() result and the delivery totals counted so far. */
+      window.update = (probed, totals) => {
         players = probed;
-        network = { bytes, segments };
+        network = totals;
       };
       window.setEvent = (text) => {
         byId('event').textContent = text;

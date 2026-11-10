@@ -22,15 +22,17 @@ This is an independent project. It is not made or endorsed by Mux.
 
 ## Measured
 
-Video bytes downloaded for the same public Mux videos. Mux Player 3.14.1 is configured as the DatoCMS components configure it (`preload="metadata"`), with the usual play-while-visible logic.
+Streaming time billed, and megabytes downloaded, for the same public Mux videos. Mux Player 3.14.1 is configured as the DatoCMS components configure it (`preload="metadata"`), with the usual play-while-visible logic.
 
 | Scenario | Mux Player 3.14.1 | `<smarter-background-video>` |
 |---|---|---|
-| A visitor watches a 62 s hero for 5 s, then scrolls on | 8.5 MB (13 segments) | 0.7 MB (3 segments) |
-| A 62 s video sits five screens down; the visitor never scrolls | 0.3 MB (1 segment) | 0 MB |
-| A 26 s loop plays for 80 s (three passes) | 15.9 MB (12 segments) | 5.1 MB (6 segments) |
+| A visitor watches a 62 s hero for 5 s, then scrolls on | 62 s billed (8.5 MB) | 15 s billed (0.7 MB) |
+| A 62 s video sits five screens down; the visitor never scrolls | 5 s billed (0.3 MB) | 0 s billed (0 MB) |
+| A 26 s loop plays for 80 s (three passes) | 53 s billed (15.9 MB) | 26 s billed (5.1 MB) |
 
-Conditions: Chromium 153, 2× screen, 640 px wide element, browser cache disabled, 9 November 2026. Run `npm run compare` to repeat it.
+**Billed** is the streaming time: the seconds of video that Mux delivers, watched or not. DatoCMS bills that time. The script adds up the duration of each segment the page fetched. Megabytes are what the visitor's connection carries; a lower rendition saves megabytes, not streaming time.
+
+Conditions: Chromium 153, 2× screen, 640 px wide element, browser cache disabled, 10 November 2026. Run `npm run compare` to repeat it.
 
 With the browser cache on, Mux Player's repeat downloads of a loop often come from the cache. This element doesn't depend on that.
 
@@ -265,7 +267,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 - **Iframes:** in a frame that scrolls its own content, the element measures its mount and unload margins from the frame's viewport. In a cross-origin frame as tall as its content, browsers ignore observer margins, so the player mounts and unloads at the edge of the viewport.
 - **Content Security Policy:** allow `worker-src blob:` and `media-src blob:` for hls.js, and `connect-src` and `img-src` for `stream.mux.com`, `*.mux.com` and `image.mux.com`.
 - **Battery:** on phones, hls.js converts MPEG-TS segments in JavaScript. The cost is not measured yet.
-- **Billing:** Mux bills the video it delivers, watched or not. This element lowers what it delivers; it can't make an autoplaying video free.
+- **Billing:** Mux counts every second of video it delivers, watched or not, and DatoCMS bills that as streaming time. This element lowers what it delivers; it can't make an autoplaying video free.
 
 ## Development
 
@@ -277,7 +279,7 @@ npm run test:frameworks  # Next.js, Nuxt, SvelteKit and Astro apps (needs the ne
 npm run test:safari  # real Safari on macOS; add `-- --ios` for the iOS Simulator
 npm run test:firefox # real Firefox on macOS
 npm run test:android # Chrome on a running Android emulator or device
-npm run compare      # the byte comparison with Mux Player
+npm run compare      # streaming time and megabytes, compared with Mux Player
 npm run demo-video   # records a side-by-side video against Mux Player over "Fast 4G" (needs ffmpeg and the network)
 npm run demo         # demo page with live figures
 ```

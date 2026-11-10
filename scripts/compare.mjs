@@ -1,7 +1,9 @@
-// Measures video bytes downloaded by Mux Player and by <smarter-background-video> in three visitor scenarios.
+// Measures the streaming time billed (see delivery.mjs) and the megabytes downloaded, for Mux Player and for
+// <smarter-background-video>, in three visitor scenarios.
 // Chromium, 2× screen, browser cache off (so every re-request counts), real Mux streams from www.datocms.com.
 //   npm run compare
 import { chromium } from '@playwright/test';
+import { trackDelivery } from './delivery.mjs';
 import { spawn } from 'node:child_process';
 
 const BASE = 'http://localhost:4173/test/pages/compare.html';
@@ -46,21 +48,13 @@ const measure = async (browser, player, scenario) => {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
-  const segments = new Set();
-  let bytes = 0;
-  let count = 0;
-  cdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
-    if (/\.mux\.com\/v1\/chunk\//.test(request.url)) segments.add(requestId);
-  });
-  cdp.on('Network.loadingFinished', ({ requestId, encodedDataLength }) => {
-    if (!segments.has(requestId)) return;
-    bytes += encodedDataLength;
-    count += 1;
-  });
+  const delivery = trackDelivery(cdp);
   await page.goto(`${BASE}?player=${player}&id=${scenario.id}&top=${scenario.top}`);
   await scenario.run(page);
   await context.close();
-  return { megabytes: bytes / 1_000_000, count };
+  const { bytes, segments, seconds, unknown } = delivery.totals();
+  if (unknown) console.error(`${unknown} segment(s) had no known duration`);
+  return { megabytes: bytes / 1_000_000, count: segments, seconds };
 };
 
 const server = spawn(process.execPath, ['test/server.mjs'], { stdio: 'ignore' });
@@ -70,7 +64,7 @@ console.log('| Scenario | Mux Player 3.14.1 | smarter-background-video |');
 console.log('|---|---|---|');
 for (const scenario of SCENARIOS) {
   const [mux, smarter] = await Promise.all([measure(browser, 'mux', scenario), measure(browser, 'smarter', scenario)]);
-  const cell = ({ megabytes, count }) => `${megabytes.toFixed(1)} MB (${count} segments)`;
+  const cell = ({ megabytes, count, seconds }) => `${seconds.toFixed(0)} s billed, ${megabytes.toFixed(1)} MB (${count} segments)`;
   console.log(`| ${scenario.name} | ${cell(mux)} | ${cell(smarter)} |`);
 }
 await browser.close();

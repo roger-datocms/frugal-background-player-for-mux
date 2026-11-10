@@ -28,10 +28,12 @@
   <body>
     <script type="module">
       // The page shown in the demo's phone frame. ?player= picks the player, ?scenario= the layout.
-      // Videos are public examples from www.datocms.com.
+      // Videos are public examples from www.datocms.com. The hero is an excerpt of Sintel
+      // (© Blender Foundation | durian.blender.org, CC BY 3.0), uploaded to a DatoCMS test project.
       const params = new URLSearchParams(location.search);
       const playerKind = params.get('player');
       const IDS = {
+        hero: 'CIDxGTrmphIsrMcyG9848c3EwvVvoCHn',
         minute: '41n005I01cshC02vPeSunBhVOYGomfIUOd02',
         short: 'goGuGfWk00LaymzN28ox44TAz00xOxea8i',
         loop: '5Tz902WgAavFoB025U5eNZ5fHubUk6tzwa',
@@ -40,7 +42,7 @@
       const lines = (count) => Array.from({ length: count }, (_, index) => `<div class="line${index % 3 === 2 ? ' short' : ''}"></div>`).join('');
       const LAYOUTS = {
         hero: `
-          <div class="slot hero" data-video="minute" data-priority><div class="label">Hero video<br />62 seconds</div></div>
+          <div class="slot hero" data-video="hero" data-priority><div class="label">Hero video<br />62 seconds</div></div>
           <main><h2>Rest of the page</h2>${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}</main>`,
         below: `
           <main><h2>Top of the page</h2>${lines(6)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(9)}<div class="block"></div>${lines(6)}
