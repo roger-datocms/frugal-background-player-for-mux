@@ -5,7 +5,7 @@
 //   node test/browsers/run.mjs                              Safari on macOS
 //   node test/browsers/run.mjs --ios [--udid <simulator>]   Safari in the iOS Simulator
 //   node test/browsers/run.mjs --browser firefox [--headed] Firefox on macOS (headless unless --headed)
-//   node test/browsers/run.mjs --android --browser chrome   Chrome on a running Android emulator or device
+//   node test/browsers/run.mjs --android                    Chrome on a running Android emulator or device
 //   node test/browsers/run.mjs --android --browser firefox  Firefox on a running Android emulator or device
 //
 // One-time setup for Safari: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow
@@ -22,7 +22,7 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const isIos = args.includes('--ios');
 const isAndroid = args.includes('--android');
-const browser = args.includes('--browser') ? args[args.indexOf('--browser') + 1] : 'safari';
+const browser = args.includes('--browser') ? args[args.indexOf('--browser') + 1] : isAndroid ? 'chrome' : 'safari';
 if (!['safari', 'firefox', 'chrome'].includes(browser)) throw new Error(`Unknown browser "${browser}": use safari, firefox or chrome.`);
 if (browser === 'chrome' && !isAndroid) throw new Error('Chrome on the desktop is covered by the Playwright tests; use --android.');
 if (browser === 'safari' && isAndroid) throw new Error('Use --browser chrome or --browser firefox with --android.');
@@ -100,7 +100,15 @@ try {
   }
   const device = isIos ? pickSimulator() : null;
   const android = isAndroid ? pickAndroidDevice() : null;
-  const firefoxOptions = android ? { androidPackage: 'org.mozilla.firefox', androidDeviceSerial: android.serial } : { args: args.includes('--headed') ? [] : ['-headless'] };
+  // geckodriver clears Firefox's app data for each session, so its welcome screen would cover every page.
+  // The `performancetest` extra is the switch Mozilla's own performance tests use to skip that screen.
+  const firefoxOptions = android
+    ? {
+        androidPackage: 'org.mozilla.firefox',
+        androidDeviceSerial: android.serial,
+        androidIntentArguments: ['-a', 'android.intent.action.VIEW', '-d', 'about:blank', '--ez', 'performancetest', 'true'],
+      }
+    : { args: args.includes('--headed') ? [] : ['-headless'] };
   const capabilities =
     browser === 'firefox'
       ? { browserName: 'firefox', 'moz:firefoxOptions': firefoxOptions }
