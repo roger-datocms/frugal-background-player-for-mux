@@ -4,6 +4,9 @@
  * connection, and none of them is ready when the visitor arrives.
  */
 
+/** Where the bandwidth measurement survives page navigations within a tab. */
+const STORAGE_KEY = 'smarter-background-video:bandwidth';
+
 /** A preload slot is given up after this long even if its player never reports back, so the queue can't stall. */
 const SLOT_TIMEOUT_MS = 8000;
 
@@ -13,12 +16,42 @@ let bandwidthEstimate: number | null = null;
 let isSlotTaken = false;
 const waiters: Waiter[] = [];
 
-/** Bits per second the last player measured, or null before any measurement. New players start from it. */
-export const getBandwidthEstimate = (): number | null => bandwidthEstimate;
+/** A positive, finite number of bits per second, or null. */
+const validEstimate = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
 
-/** Records a player's bandwidth measurement for the players that mount after it. */
+/** The measurement an earlier page of this tab left behind. Storage can be blocked, so failures count as "none". */
+const storedEstimate = (): number | null => {
+  try {
+    return validEstimate(Number(globalThis.sessionStorage?.getItem(STORAGE_KEY)));
+  } catch {
+    return null;
+  }
+};
+
+/** The browser's own estimate (Network Information API, Chromium only), in bits per second. */
+const browserEstimate = (): number | null => {
+  const downlink = (globalThis.navigator as (Navigator & { connection?: { downlink?: number } }) | undefined)?.connection?.downlink;
+  return validEstimate(typeof downlink === 'number' ? downlink * 1_000_000 : null);
+};
+
+/**
+ * Bits per second a new player can expect, without spending any video bytes to find out. In order of trust: what a
+ * player on this page measured, what a player on an earlier page of this tab measured, what the browser reports.
+ *
+ * @returns null when nothing is known, which makes the player start from the playlist's first rendition
+ */
+export const getBandwidthEstimate = (): number | null => bandwidthEstimate ?? storedEstimate() ?? browserEstimate();
+
+/** Records a player's bandwidth measurement for the players that mount after it, on this page and the next. */
 export const setBandwidthEstimate = (bitsPerSecond: number): void => {
-  if (Number.isFinite(bitsPerSecond) && bitsPerSecond > 0) bandwidthEstimate = bitsPerSecond;
+  const estimate = validEstimate(bitsPerSecond);
+  if (estimate === null) return;
+  bandwidthEstimate = estimate;
+  try {
+    globalThis.sessionStorage?.setItem(STORAGE_KEY, String(Math.round(estimate)));
+  } catch {
+    // Storage is blocked or full: the in-page value still serves this page.
+  }
 };
 
 /** Hands the free slot to the waiting player closest to the viewport. */
@@ -67,6 +100,11 @@ export const requestPreloadSlot = (distance: () => number, onReady: () => void):
 /** Clears all shared state. For tests. */
 export const resetCoordinator = (): void => {
   bandwidthEstimate = null;
+  try {
+    globalThis.sessionStorage?.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing stored, nothing to clear.
+  }
   isSlotTaken = false;
   waiters.length = 0;
 };

@@ -19,8 +19,25 @@ type Attributes = Record<string, string | number | true>;
 /** A media segment request, as seen by the browser. */
 export type SegmentRequest = { url: string; at: number; rendition: string; index: number };
 
-/** Opens the blank test page and waits for the element to be defined. */
-export const openPage = async (page: Page): Promise<void> => {
+/**
+ * Opens the blank test page and waits for the element to be defined.
+ *
+ * @param bandwidth - What the player knows about the connection before its first segment: a number of bits per
+ *   second (as left by an earlier page), or `unknown` for a browser without any estimate. Defaults to a fast one,
+ *   so tests don't depend on what the browser reports about this machine.
+ */
+export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwidth?: number | 'unknown' } = {}): Promise<void> => {
+  await page.addInitScript((bandwidth) => {
+    if (sessionStorage.getItem('smarter-background-video:test-seeded')) return;
+    sessionStorage.setItem('smarter-background-video:test-seeded', '1');
+    if (bandwidth === 'unknown') {
+      sessionStorage.removeItem('smarter-background-video:bandwidth');
+      // Chromium reports a downlink; pretend to be a browser that doesn't.
+      Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => undefined });
+    } else {
+      sessionStorage.setItem('smarter-background-video:bandwidth', String(bandwidth));
+    }
+  }, bandwidth);
   await page.goto('/test/pages/blank.html');
   await page.waitForFunction(() => customElements.get('smarter-background-video') !== undefined);
 };
@@ -41,7 +58,7 @@ export const addVideo = async (page: Page, attributes: Attributes, { top = 0, st
       element.setAttribute('style', `position: absolute; left: 0; top: ${top}px; ${style}`);
       const events: string[] = [];
       element.addEventListener('statechange', (event) => events.push((event as CustomEvent).detail.state));
-      element.addEventListener('error', (event) => events.push(`error: ${(event as CustomEvent).detail.reason}`));
+      element.addEventListener('error', (event) => events.push(`error: ${(event as unknown as CustomEvent).detail.reason}`));
       Object.assign(element, { recordedEvents: events });
       document.body.style.minHeight = `${Math.max(document.body.offsetHeight, top + 4000)}px`;
       document.body.append(element);
@@ -84,6 +101,7 @@ type Snapshot = {
     capHeight: number | null;
     isFullyBuffered: boolean;
     keepsLoop: boolean;
+    initialEstimate: number | null;
   } | null;
   events: string[];
 };

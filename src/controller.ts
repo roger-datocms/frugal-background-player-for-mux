@@ -242,11 +242,12 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       element.toggleAttribute('data-shown', true);
       syncState();
     });
-    ['pause', 'ended', 'waiting'].forEach((type) =>
+    ['pause', 'ended', 'waiting', 'canplay'].forEach((type) =>
       element.addEventListener(type, () => {
         if (!isCurrent()) return;
-        if (type !== 'waiting') isPlayingNow = false;
-        // A video without `loop` stays on its last frame; re-evaluate so nothing restarts it.
+        if (type === 'pause' || type === 'ended') isPlayingNow = false;
+        // Re-evaluate: a play() made before the source was ready is rejected and must be repeated on `canplay`, and
+        // a video without `loop` must stay on its last frame after `ended`.
         update();
       }),
     );
