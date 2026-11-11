@@ -213,6 +213,40 @@ The tag takes these attributes. The components take them as camelCase props: `pl
 | `custom-domain` | `mux.com` | Your Mux custom domain. The element prefixes `stream.` and `image.`. |
 | `debug` | off | Log each decision to the console. |
 
+## Properties, methods and events
+
+The element has these members. In React, the component's ref is the element. In Vue, a template ref exposes it as `element`; in Svelte, `bind:element` gives it.
+
+| Member | Meaning |
+|---|---|
+| `state` | `idle`, `static`, `loading`, `paused`, `playing`, `blocked`, `ended` or `error`. |
+| `video` | The inner `<video>` while a player exists, else `null`. |
+| `play()`, `pause()` | Remove or set the `paused` attribute. |
+| `statechange` event | `event.detail` is `{ state, previous }`. |
+| `error` event | `event.detail.reason` says what failed. |
+
+The components take the events as callbacks: `onStateChange` and `onError` in React, `@state-change` and `@error` in Vue, `onstatechange` and `onerror` in Svelte. The state callback runs once on mount with the current state and `previous: null`, so a server-rendered component never misses a state. Astro components have no client callbacks: add a listener in a `<script>`.
+
+States:
+
+- `idle`: no player exists. The element is far away, or has no source.
+- `static`: the visitor prefers reduced motion or saving data. Only the poster shows.
+- `loading`: a player is fetching its first frame, or is about to play.
+- `paused`: ready, and waiting to be visible, or paused by the page.
+- `playing`
+- `blocked`: the browser refused autoplay, as iOS does in Low Power Mode. The next tap or key press starts it.
+- `ended`: a `no-loop` video reached its end.
+- `error`: playback failed. The poster stays. The element retries after 5 and 30 seconds, when the browser comes back online, and when the element comes near again.
+
+## Limits
+
+- **Public playback IDs only.** Signed playback (tokens) and DRM are not supported.
+- **No sound, controls, captions or live streams.** Use Mux Player for those.
+- **Content Security Policy:** allow `worker-src blob:` and `media-src blob:` for hls.js, and `connect-src` and `img-src` for `stream.mux.com`, `*.mux.com` and `image.mux.com`.
+- **Native HLS** (iPhones before iOS 17.1): the browser decides how much to buffer. The element still delays loading, limits the resolution and pauses.
+- **Billing:** Mux counts every second of video it delivers, watched or not, and DatoCMS bills that as streaming time. This element lowers what it delivers; it can't make an autoplaying video free.
+- **Memory:** a player stays until its element leaves the page. On a page with dozens of videos, set `unload-margin`. A destroyed player downloads its video again when it comes back.
+
 ## Compared with Mux Background Video
 
 Mux has its own element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). We compared against its version 0.2.3. It aims for a small bundle; this element aims to deliver less video.
