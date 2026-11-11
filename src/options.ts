@@ -1,3 +1,4 @@
+import type { EngineName } from './engines/types.js';
 import { parseTier, type Source } from './mux.js';
 
 /** Everything the element reads from its attributes, with defaults applied. */
@@ -36,6 +37,8 @@ export type Options = {
   reducedMotion: 'poster' | 'play';
   saveData: 'poster' | 'play';
   isDebug: boolean;
+  /** The engine to try first; the default chain stays behind it as fallback. Null for the default chain. */
+  engine: EngineName | null;
 };
 
 export const DEFAULTS = {
@@ -69,7 +72,10 @@ export const OBSERVED_ATTRIBUTES = [
   'reduced-motion',
   'save-data',
   'debug',
+  'engine',
 ] as const;
+
+const ENGINE_NAMES: readonly EngineName[] = ['micro', 'hls.js', 'native'];
 
 /** A finite number at or above `min`, or the fallback. */
 const numberOr = (value: string | null, fallback: number, min = 0): number => {
@@ -158,5 +164,6 @@ export const readOptions = (get: (name: string) => string | null): Options => {
     reducedMotion: get('reduced-motion') === 'poster' ? 'poster' : 'play',
     saveData: get('save-data') === 'poster' ? 'poster' : 'play',
     isDebug: has('debug'),
+    engine: ENGINE_NAMES.find((name) => name === get('engine')?.trim()) ?? null,
   };
 };

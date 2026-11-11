@@ -1,15 +1,14 @@
 import { requestPreloadSlot } from './coordinator.js';
 import {
-  canPlayNativeHls,
-  createHlsEngine,
-  createNativeEngine,
-  loadHls,
+  createEngine,
+  engineChain,
   MAX_DPR,
   type Engine,
   type EngineEvents,
+  type EngineName,
   type EngineOptions,
   type EngineStats,
-} from './engine.js';
+} from './engines/index.js';
 import { posterUrl } from './mux.js';
 import { readOptions, SOURCE_ATTRIBUTES, type Options } from './options.js';
 import { STYLES } from './styles.js';
@@ -40,7 +39,17 @@ const ALL_STATES: readonly PlayerState[] = ['idle', 'static', 'loading', 'paused
 /** Attributes that rebuild the viewport observers. */
 const OBSERVER_ATTRIBUTES = ['mount-margin', 'unload-margin', 'play-threshold'];
 /** Attributes baked into a running player; changing one restarts it. */
-const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio'];
+const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio', 'engine'];
+/**
+ * Test hook, set by test suites before the page loads: `globalThis.BACKGROUND_PLAYER_TEST = { engine, isStrict }`.
+ * `engine` is the default for elements without an `engine` attribute. `isStrict` makes an element use only the first
+ * engine in its chain and never fall back, which proves that the engine under test played the video itself.
+ */
+const testHook = (): { engine?: EngineName; isStrict?: boolean } =>
+  (globalThis as { BACKGROUND_PLAYER_TEST?: { engine?: EngineName; isStrict?: boolean } }).BACKGROUND_PLAYER_TEST ?? {};
+const isStrictEngine = (): boolean => testHook().isStrict === true;
+/** The engine an element prefers: its attribute, else the test hook's default. */
+const preferredEngine = (attribute: EngineName | null): EngineName | null => attribute ?? testHook().engine ?? null;
 /** Visibility is re-evaluated at each of these shares, so any `play-threshold` is noticed within 5%. */
 const VISIBILITY_STEPS = Array.from({ length: 21 }, (_, index) => index / 20);
 /** After a failure, the element tries again by itself after these delays, then waits for the page or the visitor. */
@@ -85,7 +94,9 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
 
   // Failure handling.
   let hasFailed = false;
-  let isNativeForced = false;
+  /** Engines that failed on this source; the next mount tries the following one. */
+  let skippedEngines = new Set<EngineName>();
+  let engineName: EngineName | null = null;
   let failures = 0;
   let failureRetryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -319,7 +330,8 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     const element = createVideo();
     video = element;
     shadow.append(element);
-    log('mounting', isNativeForced ? '(native HLS)' : '');
+    const chain = engineChain(preferredEngine(options.engine), skippedEngines);
+    log('mounting; engines to try:', chain.join(', '));
 
     const engineOptions: EngineOptions = {
       source,
@@ -331,7 +343,6 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       maxLoopMegabytes: options.maxLoopMegabytes,
       isLooping: options.isLooping,
       isAudioIncluded: options.isAudioIncluded,
-      isNativeForced,
     };
     const events: EngineEvents = {
       log,
@@ -340,11 +351,12 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
         releasePreloadSlot?.();
         releasePreloadSlot = null;
       },
-      onFatal: (reason, canFallBackToNative) => {
+      onFatal: (reason, canFallBack) => {
         if (token !== mountToken) return;
-        if (canFallBackToNative && !isNativeForced && canPlayNativeHls(element)) {
-          log('hls.js failed, falling back to native HLS:', reason);
-          isNativeForced = true;
+        const failed = engineName;
+        if (canFallBack && failed && !isStrictEngine() && engineChain(preferredEngine(options.engine), new Set([...skippedEngines, failed])).length) {
+          log(`${failed} failed, trying the next engine:`, reason);
+          skippedEngines.add(failed);
           unmount();
           update();
           return;
@@ -353,19 +365,17 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       },
     };
 
-    const HlsClass = isNativeForced ? null : await loadHls();
-    if (token !== mountToken) return;
-    let created: Engine | null = null;
-    if (HlsClass?.isSupported()) created = createHlsEngine(HlsClass, engineOptions, events);
-    else if (canPlayNativeHls(element)) created = createNativeEngine(engineOptions, events);
-    if (!created) {
-      fail(
-        HlsClass === null && !isNativeForced
-          ? 'hls.js could not be loaded, and this browser cannot play HLS natively.'
-          : 'This browser can play HLS neither through Media Source Extensions nor natively.',
-      );
+    const result = await createEngine(isStrictEngine() ? chain.slice(0, 1) : chain, engineOptions, events);
+    if (token !== mountToken) {
+      if ('engine' in result) result.engine.destroy();
       return;
     }
+    if (!('engine' in result)) {
+      fail(`No engine can play here (${result.reasons.join('; ')}).`);
+      return;
+    }
+    const created = result.engine;
+    engineName = result.name;
     engine = created;
     if (options.preload === 'segment') {
       // Off-screen players take turns preloading. A visible one skips the queue in update().
@@ -520,7 +530,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (has(SOURCE_ATTRIBUTES)) {
       clearFailure();
       failures = 0;
-      isNativeForced = false;
+      skippedEngines = new Set();
       detectedRatio = null;
     }
     if (has(SOURCE_ATTRIBUTES) || has(ENGINE_ATTRIBUTES)) unmount();
@@ -539,7 +549,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       options = readOptions((name) => host.getAttribute(name));
       // Attributes may have changed while detached, so start from a clean slate.
       failures = 0;
-      isNativeForced = false;
+      skippedEngines = new Set();
       detectedRatio = null;
       hasObserved = false;
       isNear = false;

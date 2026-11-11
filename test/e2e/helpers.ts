@@ -19,6 +19,15 @@ export const VIEWPORT_HEIGHT = 720;
 
 type Attributes = Record<string, string | number | true>;
 
+/**
+ * With `ENGINE=micro` (or `hls.js`, `native`) in the environment, makes every element on the page use that engine,
+ * strictly: a failure fails the test instead of falling back to another engine.
+ */
+export const useEngineUnderTest = async (page: Page): Promise<void> => {
+  const engine = process.env.ENGINE;
+  if (engine) await page.addInitScript((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine, isStrict: true } }), engine);
+};
+
 /** A media segment request, as seen by the browser. */
 export type SegmentRequest = { url: string; at: number; rendition: string; index: number };
 
@@ -30,6 +39,7 @@ export type SegmentRequest = { url: string; at: number; rendition: string; index
  *   so tests don't depend on what the browser reports about this machine.
  */
 export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwidth?: number | 'unknown' } = {}): Promise<void> => {
+  await useEngineUnderTest(page);
   await page.addInitScript((bandwidth) => {
     if (sessionStorage.getItem('background-player:test-seeded')) return;
     sessionStorage.setItem('background-player:test-seeded', '1');

@@ -24,7 +24,7 @@ test('stays unloaded far from the viewport, preloads one segment when near, play
   const preloaded = await snapshot(page, id);
   expect(preloaded.paused).toBe(true);
   expect(preloaded.currentTime).toBe(0);
-  if (preloaded.stats?.engine === 'hls.js') {
+  if (preloaded.stats && preloaded.stats.engine !== 'native') {
     expect(segments.map((segment) => segment.index)).toEqual([0]);
     expect(preloaded.stats.bufferedAhead).toBeGreaterThan(4);
     expect(preloaded.stats.bufferedAhead).toBeLessThan(6);
@@ -43,7 +43,7 @@ test('buffers only a few seconds ahead while playing, and stops downloading once
   await waitForState(page, id, 'playing');
   await waitForTime(page, id, 6);
   const playing = await snapshot(page, id);
-  test.skip(playing.stats?.engine !== 'hls.js', 'the browser controls buffering in native HLS');
+  test.skip(playing.stats?.engine === 'native', 'the browser controls buffering in native HLS');
   // 5 s target, rounded up to whole 5 s segments: never more than 10 s ahead.
   expect(playing.stats!.bufferedAhead).toBeLessThanOrEqual(10.5);
   expect(segments.length).toBeLessThanOrEqual(4);
@@ -77,7 +77,7 @@ test('keeps the player however far away, and plays on without downloading anythi
   expect((await snapshot(page, id)).currentTime).toBeGreaterThanOrEqual(away.currentTime);
   await page.waitForTimeout(1000);
   expect(segments.length).toBe(countWhileAway);
-  test.skip(away.stats?.engine !== 'hls.js', 'the browser controls downloads in native HLS');
+  test.skip(away.stats?.engine === 'native', 'the browser controls downloads in native HLS');
   await waitForTime(page, id, away.currentTime + 6);
   const fetched = segments.map((segment) => `${segment.rendition}/${segment.index}`);
   expect(new Set(fetched).size).toBe(fetched.length);

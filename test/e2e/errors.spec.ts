@@ -42,7 +42,7 @@ test('without Media Source Extensions, plays natively where the browser can, and
   const id = await addVideo(page, { src: FIXTURES.loop30 });
   if (!canPlayNatively) {
     await waitForState(page, id, 'error');
-    expect((await snapshot(page, id)).events.join()).toContain('neither');
+    expect((await snapshot(page, id)).events.join()).toContain('no Media Source Extensions');
     return;
   }
   // Some builds claim native HLS but can't decode it; both outcomes are legitimate, a hang is not.

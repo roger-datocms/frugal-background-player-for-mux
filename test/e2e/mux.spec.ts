@@ -39,7 +39,7 @@ test.describe('@mux', () => {
     const id = await addVideo(page, { 'playback-id': VIDEOS.short }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
     await waitForState(page, id, 'playing', 30_000);
     const { stats } = await snapshot(page, id);
-    test.skip(stats?.engine !== 'hls.js', 'the browser controls buffering in native HLS');
+    test.skip(stats?.engine === 'native', 'the browser controls buffering in native HLS');
     await expect.poll(async () => (await snapshot(page, id)).stats?.isFullyBuffered, { timeout: 30_000 }).toBe(true);
     const segmentsAfterBuffering = requests.filter(isSegment).length;
     expect(segmentsAfterBuffering).toBe(3);
@@ -69,7 +69,7 @@ test.describe('@mux', () => {
     const large = await addVideo(page, { 'playback-id': VIDEOS.minute }, { top: 250, style: 'width: 900px; aspect-ratio: 3 / 2;' });
     await waitForState(page, small, 'playing', 30_000);
     const stats = (await snapshot(page, small)).stats;
-    test.skip(stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+    test.skip(stats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
     expect(stats!.capHeight).toBe(dpr === 1 ? 270 : 480);
     await expect.poll(async () => (await snapshot(page, large)).stats?.capHeight, { timeout: 30_000 }).toBe(dpr === 1 ? 720 : 1080);
   });
@@ -82,7 +82,7 @@ test.describe('@mux', () => {
     const playing = await snapshot(page, id);
     // Mux names tiers after the shorter side: 270×362 is the largest rendition within 360p.
     expect(playing.videoWidth).toBeLessThanOrEqual(360);
-    if (playing.stats?.engine === 'hls.js') expect(playing.stats.capHeight).toBe(362);
+    if (playing.stats && playing.stats.engine !== 'native') expect(playing.stats.capHeight).toBe(362);
   });
 
   test('keeps 4K renditions out unless asked', async ({ page }) => {
@@ -123,11 +123,14 @@ test.describe('@mux', () => {
   });
 
   test('downloads the separate audio track with include-audio', async ({ page }) => {
+    // The micro engine plays video only, so it hands this stream to hls.js.
+    await page.evaluate(() => Object.assign((globalThis as { BACKGROUND_PLAYER_TEST?: object }).BACKGROUND_PLAYER_TEST ?? {}, { isStrict: false }));
     const requests = trackRequests(page);
     const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO, 'include-audio': true }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
     await waitForState(page, id, 'playing', 30_000);
     await waitForTime(page, id, 3);
     const audioPaths = await audioPlaylistPaths(page);
     expect(requests.some((url) => audioPaths.includes(new URL(url).pathname))).toBe(true);
+    expect((await snapshot(page, id)).stats?.engine).not.toBe('micro');
   });
 });
