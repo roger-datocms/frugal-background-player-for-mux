@@ -2,6 +2,7 @@
   "name": "unofficial-smart-background-player-for-mux",
   "version": "0.2.0",
   "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and never downloads a loop twice. With React, Vue, Svelte and Astro components.",
+  "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -41,7 +42,9 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "NOTICE"
   ],
   "sideEffects": [
     "./dist/index.js",

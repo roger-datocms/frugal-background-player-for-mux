@@ -276,3 +276,7 @@ Both replay a buffered loop from memory. On iPhones, Mux's element uses Safari's
 
 - **Pick Mux Background Video** for a hero from your own Basic or Premium Mux account, with sound or Mux Data.
 - **Pick `<background-player>`** for DatoCMS videos, videos below the fold, and pages with several videos.
+
+## License
+
+[Apache 2.0](LICENSE). [NOTICE](NOTICE) thanks the projects this one builds on, starting with hls.js.

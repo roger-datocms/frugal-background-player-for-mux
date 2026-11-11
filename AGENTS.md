@@ -23,3 +23,6 @@ from Mux. Its goal is to make Mux deliver, and DatoCMS bill, as few seconds of v
 - Options: leaving one out gives the default or turns it off. No `none` values. Document each in the README's
   parameters table, with its type and default.
 - Keep the README short.
+- Borrowing code from hls.js or another library: keep its copyright notice in the file, say what you changed, and
+  credit it in `NOTICE`. Reimplementing a browser workaround you only read about needs no notice, but credit it in a
+  comment anyway.

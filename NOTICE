@@ -1,0 +1,20 @@
+unofficial-smart-background-player-for-mux
+Copyright 2026 DatoCMS
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+With thanks to the projects this one builds on:
+
+- hls.js (https://github.com/video-dev/hls.js), Copyright (c) 2017 Dailymotion, under the Apache License 2.0.
+  The element plays most streams through it, and its many browser fixes taught us a great deal. Any code we adapt
+  from it keeps its original copyright notice and says what we changed.
+
+- Mux (https://www.mux.com) hosts and streams the videos. Mux Player is the reference we measure against.
+
+- Mux Background Video (https://github.com/muxinc/mux-background-video), by Mux, under the MIT License. It showed
+  how small a background video engine can be. Our browser tests also play a public test video from its test suite.
+
+- The demo video's hero footage is from Sintel, (c) Blender Foundation | durian.blender.org, under the Creative
+  Commons Attribution 3.0 licence.
+
+Mux does not make or endorse this project.
