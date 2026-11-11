@@ -1,0 +1,25 @@
+# AGENTS.md
+
+`<background-player>`: a custom element, plus React, Vue, Svelte and Astro components, for muted background loops
+from Mux. Its goal is to make Mux deliver, and DatoCMS bill, as few seconds of video as possible.
+
+## Before you change behaviour
+
+1. Read the decisions in `docs/adr/`. Several defaults look wrong until you read why.
+2. When you make a new decision, add an ADR there: `YYYY-MM-DD-slug.md`, with Context, Decision, Rejected options and
+   Consequences.
+
+## Commands
+
+- `npm test`: typecheck, unit tests, and browser tests in Chromium, Firefox and WebKit. Offline.
+- `npm run test:mux`: tests against real Mux streams. Needs the network.
+- `npm run test:frameworks`: the Next.js, Nuxt, SvelteKit, Astro and plain HTML apps.
+- Run `npm run build` first after changing `src/`. The unit tests import `dist/`, and `npm test` builds only before
+  the browser tests.
+
+## Rules
+
+- Keep the `hls.js` range equal to Mux Player's (`~1.7.0`), so pages with both ship it once.
+- Options: leaving one out gives the default or turns it off. No `none` values. Document each in the README's
+  parameters table, with its type and default.
+- Keep the README short.
