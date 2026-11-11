@@ -31,22 +31,22 @@ export type SegmentRequest = { url: string; at: number; rendition: string; index
  */
 export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwidth?: number | 'unknown' } = {}): Promise<void> => {
   await page.addInitScript((bandwidth) => {
-    if (sessionStorage.getItem('smarter-background-video:test-seeded')) return;
-    sessionStorage.setItem('smarter-background-video:test-seeded', '1');
+    if (sessionStorage.getItem('background-player:test-seeded')) return;
+    sessionStorage.setItem('background-player:test-seeded', '1');
     if (bandwidth === 'unknown') {
-      sessionStorage.removeItem('smarter-background-video:bandwidth');
+      sessionStorage.removeItem('background-player:bandwidth');
       // Chromium reports a downlink; pretend to be a browser that doesn't.
       Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => undefined });
     } else {
-      sessionStorage.setItem('smarter-background-video:bandwidth', String(bandwidth));
+      sessionStorage.setItem('background-player:bandwidth', String(bandwidth));
     }
   }, bandwidth);
   await page.goto('/test/pages/blank.html');
-  await page.waitForFunction(() => customElements.get('smarter-background-video') !== undefined);
+  await page.waitForFunction(() => customElements.get('background-player') !== undefined);
 };
 
 /**
- * Adds a `<smarter-background-video>` to the page.
+ * Adds a `<background-player>` to the page.
  *
  * @param top - Distance from the top of the page in pixels; the page grows to fit
  * @param style - Inline CSS of the element; defaults to a 640×360 box
@@ -55,8 +55,8 @@ export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwid
 export const addVideo = async (page: Scope, attributes: Attributes, { top = 0, style = 'width: 640px; height: 360px;' } = {}): Promise<string> =>
   page.evaluate(
     ({ attributes, top, style }) => {
-      const element = document.createElement('smarter-background-video');
-      element.id = `video-${document.querySelectorAll('smarter-background-video').length + 1}`;
+      const element = document.createElement('background-player');
+      element.id = `video-${document.querySelectorAll('background-player').length + 1}`;
       for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value === true ? '' : String(value));
       element.setAttribute('style', `position: absolute; left: 0; top: ${top}px; ${style}`);
       const events: string[] = [];

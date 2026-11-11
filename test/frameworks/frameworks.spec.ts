@@ -50,7 +50,7 @@ for (const name of selectedApps() as string[]) {
 
       test('production build: server HTML, playback, bindings and navigation', async ({ page }) => {
         const html = await (await page.request.get(`${origin}${home}`)).text();
-        const serverTags = html.match(/<smarter-background-video[^>]*>/g) ?? [];
+        const serverTags = html.match(/<background-player[^>]*>/g) ?? [];
         expect.soft(serverTags.length, 'the server renders both tags').toBe(2);
         expect.soft(serverTags.every((tag) => tag.includes('playback-id=')), 'with their attributes').toBe(true);
         expect.soft(html.includes('<video'), 'and no shadow tree or player').toBe(false);
@@ -61,7 +61,7 @@ for (const name of selectedApps() as string[]) {
 
         const overlay = await page.evaluate(() => {
           const overlay = document.getElementById('overlay');
-          return { isChildOfHero: overlay?.parentElement?.id === 'hero', height: overlay?.getBoundingClientRect().height ?? 0, tags: document.querySelectorAll('smarter-background-video').length };
+          return { isChildOfHero: overlay?.parentElement?.id === 'hero', height: overlay?.getBoundingClientRect().height ?? 0, tags: document.querySelectorAll('background-player').length };
         });
         expect.soft(overlay, 'child content stays in place and visible').toMatchObject({ isChildOfHero: true, tags: 2 });
         expect.soft(overlay.height).toBeGreaterThan(0);
@@ -79,7 +79,7 @@ for (const name of selectedApps() as string[]) {
         await page.waitForTimeout(500);
         const requestsAfterLeaving = segments.length;
         await page.waitForTimeout(2000);
-        const left = await page.evaluate(() => ({ tags: document.querySelectorAll('smarter-background-video').length, videos: document.querySelectorAll('video').length }));
+        const left = await page.evaluate(() => ({ tags: document.querySelectorAll('background-player').length, videos: document.querySelectorAll('video').length }));
         expect.soft(left, 'navigating away removes the players').toEqual({ tags: 0, videos: 0 });
         expect.soft(segments.length - requestsAfterLeaving, 'and stops all downloads').toBe(0);
 

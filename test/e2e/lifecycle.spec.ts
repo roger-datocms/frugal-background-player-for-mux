@@ -105,7 +105,7 @@ test('priority mounts at once, without waiting for the viewport observers', asyn
   const id = await addVideo(page, { src: FIXTURES.loop30, priority: true }, { top: 0 });
   // Synchronously after insertion, before any observer callback can have run.
   expect(await page.evaluate(() => {
-    const element = document.createElement('smarter-background-video') as HTMLElement & { video: HTMLVideoElement | null };
+    const element = document.createElement('background-player') as HTMLElement & { video: HTMLVideoElement | null };
     element.setAttribute('src', '/test/fixtures/loop30/master.m3u8');
     element.setAttribute('priority', '');
     document.body.append(element);

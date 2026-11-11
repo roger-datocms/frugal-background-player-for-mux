@@ -1,21 +1,21 @@
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, type PropType } from 'vue';
-import { DEFAULT_TAG_NAME, defineSmarterBackgroundVideo, type SmarterBackgroundVideoElement } from './element.js';
+import { DEFAULT_TAG_NAME, defineBackgroundPlayer, type BackgroundPlayerElement } from './element.js';
 import { toAttributes, type ErrorDetail, type MaxResolution, type StateChangeDetail } from './props.js';
 
-export type { MaxResolution, SmarterBackgroundVideoProps, StateChangeDetail, ErrorDetail } from './props.js';
-export type { SmarterBackgroundVideoElement } from './element.js';
+export type { MaxResolution, BackgroundPlayerProps, StateChangeDetail, ErrorDetail } from './props.js';
+export type { BackgroundPlayerElement } from './element.js';
 export type { PlayerState } from './controller.js';
 
-defineSmarterBackgroundVideo();
+defineBackgroundPlayer();
 
 const stringOrNumber = [String, Number] as PropType<string | number>;
 
 /**
- * `<smarter-background-video>` as a Vue component. Needs no `isCustomElement` setting. Emits `state-change` (with
+ * `<background-player>` as a Vue component. Needs no `isCustomElement` setting. Emits `state-change` (with
  * the current state once mounted, then on every change) and `error`. A template ref exposes `element`.
  */
-export const SmarterBackgroundVideo = defineComponent({
-  name: 'SmarterBackgroundVideo',
+export const VueBackgroundPlayer = defineComponent({
+  name: 'VueBackgroundPlayer',
   props: {
     playbackId: String,
     src: String,
@@ -43,7 +43,7 @@ export const SmarterBackgroundVideo = defineComponent({
     error: (_detail: ErrorDetail) => true,
   },
   setup(props, { emit, slots, expose }) {
-    const element = shallowRef<SmarterBackgroundVideoElement | null>(null);
+    const element = shallowRef<BackgroundPlayerElement | null>(null);
     expose({ element });
 
     const handleStateChange = (event: Event): void => emit('stateChange', (event as CustomEvent<StateChangeDetail>).detail);

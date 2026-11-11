@@ -7,7 +7,7 @@ export type MaxResolution = '270p' | '360p' | '480p' | '540p' | '720p' | '1080p'
  * The element's attributes as framework props, in camelCase. Each one maps to the attribute of the same name in
  * kebab-case; the README's attribute table documents them.
  */
-export type SmarterBackgroundVideoProps = {
+export type BackgroundPlayerProps = {
   playbackId?: string;
   src?: string;
   priority?: boolean;
@@ -62,7 +62,7 @@ export const PROP_ATTRIBUTES = {
   maxLoopMemory: 'max-loop-memory',
   customDomain: 'custom-domain',
   debug: 'debug',
-} as const satisfies Record<keyof SmarterBackgroundVideoProps, string>;
+} as const satisfies Record<keyof BackgroundPlayerProps, string>;
 
 /**
  * Turns props into the attributes to render on the tag. Booleans become present (`''`) or absent, numbers become

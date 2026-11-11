@@ -1,3 +1,3 @@
-import 'mux-smarter-background-video-player';
+import 'unofficial-smart-background-player-for-mux';
 
 export default defineNuxtPlugin(() => {});

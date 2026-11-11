@@ -1,13 +1,13 @@
 <!--
-  `<smarter-background-video>` as a Svelte 5 component. Props are the element's attributes in camelCase.
+  `<background-player>` as a Svelte 5 component. Props are the element's attributes in camelCase.
   `onstatechange` receives the current state once mounted, then every change. `bind:element` gives the element.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { defineSmarterBackgroundVideo } from '../element.js';
+  import { defineBackgroundPlayer } from '../element.js';
   import { toAttributes } from '../props.js';
 
-  defineSmarterBackgroundVideo();
+  defineBackgroundPlayer();
 
   let { children, onstatechange, onerror, element = $bindable(null), ...props } = $props();
 
@@ -29,4 +29,4 @@
   });
 </script>
 
-<smarter-background-video bind:this={element} {...attributes}>{@render children?.()}</smarter-background-video>
+<background-player bind:this={element} {...attributes}>{@render children?.()}</background-player>

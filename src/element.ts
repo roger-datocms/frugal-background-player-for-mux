@@ -2,10 +2,10 @@ import { createController, type Controller, type PlayerState } from './controlle
 import type { EngineStats } from './engine.js';
 import { OBSERVED_ATTRIBUTES } from './options.js';
 
-export const DEFAULT_TAG_NAME = 'smarter-background-video';
+export const DEFAULT_TAG_NAME = 'background-player';
 
 /** The public surface of the custom element. */
-export interface SmarterBackgroundVideoElement extends HTMLElement {
+export interface BackgroundPlayerElement extends HTMLElement {
   /** What the element is doing right now. Changes fire a `statechange` event. */
   readonly state: PlayerState;
   /** The inner `<video>` while a player exists, else null. */
@@ -24,11 +24,11 @@ export interface SmarterBackgroundVideoElement extends HTMLElement {
  *
  * @param tagName - Custom tag name, when the default clashes with something on the page
  */
-export const defineSmarterBackgroundVideo = (tagName: string = DEFAULT_TAG_NAME): void => {
+export const defineBackgroundPlayer = (tagName: string = DEFAULT_TAG_NAME): void => {
   if (typeof customElements === 'undefined' || typeof HTMLElement === 'undefined' || customElements.get(tagName)) return;
 
   // The class lives inside the function because `HTMLElement` doesn't exist during server-side rendering.
-  class SmarterBackgroundVideo extends HTMLElement implements SmarterBackgroundVideoElement {
+  class BackgroundPlayer extends HTMLElement implements BackgroundPlayerElement {
     static readonly observedAttributes = OBSERVED_ATTRIBUTES;
 
     readonly #controller: Controller;
@@ -81,5 +81,5 @@ export const defineSmarterBackgroundVideo = (tagName: string = DEFAULT_TAG_NAME)
     }
   }
 
-  customElements.define(tagName, SmarterBackgroundVideo);
+  customElements.define(tagName, BackgroundPlayer);
 };

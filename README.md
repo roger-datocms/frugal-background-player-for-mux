@@ -1,9 +1,9 @@
-# mux-smarter-background-video-player
+# unofficial-smart-background-player-for-mux
 
 > [!WARNING]
 > This player is currently in public alpha testing and not yet recommended for production use. If it's helpful, please try it and report any issues you find.
 
-`<smarter-background-video>` plays muted, looping background videos from [Mux](https://www.mux.com) for heroes, sections and cards. It downloads far less than Mux Player. It loads a video only when the visitor is about to see it, and plays it only while it is on screen. It buffers a few seconds, not the whole video, and never downloads a loop twice.
+`<background-player>` plays muted, looping background videos from [Mux](https://www.mux.com) for heroes, sections and cards. It downloads far less than Mux Player. It loads a video only when the visitor is about to see it, and plays it only while it is on screen. It buffers a few seconds, not the whole video, and never downloads a loop twice.
 
 This is an independent project. It is not made or endorsed by Mux.
 
@@ -11,7 +11,7 @@ This is an independent project. It is not made or endorsed by Mux.
 
 https://github.com/user-attachments/assets/2cc8c726-1aa4-4cd4-ac6d-7b0f90093aea
 
-| Scenario | Mux Player, DatoCMS defaults | `<smarter-background-video>` |
+| Scenario | Mux Player, DatoCMS defaults | `<background-player>` |
 |---|---|---|
 | Looping 62 s hero; the visitor scrolls on after a few seconds | 62 s billed · 20.9 MB | **15 s billed · 5.4 MB** |
 | The same hero; the visitor stays for 1.5 loops | 62 s billed · 20.9 MB | 62 s billed · 20.9 MB |
@@ -28,7 +28,7 @@ At 1,000 visits like the first row, that comes to 1,035 streaming minutes agains
 ## Install
 
 ```sh
-npm install github:datocms/mux-smarter-background-video-player
+npm install github:datocms/unofficial-smart-background-player-for-mux
 ```
 
 ## With any Mux video
@@ -36,15 +36,15 @@ npm install github:datocms/mux-smarter-background-video-player
 Import the package once, then use the tag with a public playback ID:
 
 ```js
-import 'mux-smarter-background-video-player';
+import 'unofficial-smart-background-player-for-mux';
 ```
 
 ```html
 <!-- Hero, on screen at page load. `priority` creates the player at once and fetches the poster eagerly. -->
-<smarter-background-video playback-id="HERO_PLAYBACK_ID" priority></smarter-background-video>
+<background-player playback-id="HERO_PLAYBACK_ID" priority></background-player>
 
 <!-- Below the fold, no `priority`: the player loads only as the video nears the viewport. -->
-<smarter-background-video playback-id="FEATURE_PLAYBACK_ID"></smarter-background-video>
+<background-player playback-id="FEATURE_PLAYBACK_ID"></background-player>
 ```
 
 Size the element with CSS, like an image, or set `aspect-ratio`; either avoids a layout shift.
@@ -86,18 +86,18 @@ Each example below receives that response as `data`. Only the hero gets `priorit
 ### React and Next.js
 
 ```jsx
-import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/react';
+import { ReactBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/react';
 
 export const HomePage = ({ data }) => {
   const { heroVideo, featureVideos } = data.homePage;
   return (
     <>
       {/* Hero, on screen at page load: `priority` loads it at once. */}
-      <SmarterBackgroundVideo playbackId={heroVideo.video.muxPlaybackId} priority />
+      <ReactBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
 
       {/* Below the fold: each loads as it nears the viewport. */}
       {featureVideos.map(({ id, video }) => (
-        <SmarterBackgroundVideo key={id} playbackId={video.muxPlaybackId} />
+        <ReactBackgroundPlayer key={id} playbackId={video.muxPlaybackId} />
       ))}
     </>
   );
@@ -108,7 +108,7 @@ export const HomePage = ({ data }) => {
 
 ```vue
 <script setup>
-import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/vue';
+import { VueBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/vue';
 
 const { data } = defineProps(['data']);
 const { heroVideo, featureVideos } = data.homePage;
@@ -116,10 +116,10 @@ const { heroVideo, featureVideos } = data.homePage;
 
 <template>
   <!-- Hero, on screen at page load: `priority` loads it at once. -->
-  <SmarterBackgroundVideo :playback-id="heroVideo.video.muxPlaybackId" priority />
+  <VueBackgroundPlayer :playback-id="heroVideo.video.muxPlaybackId" priority />
 
   <!-- Below the fold: each loads as it nears the viewport. -->
-  <SmarterBackgroundVideo v-for="{ id, video } in featureVideos" :key="id" :playback-id="video.muxPlaybackId" />
+  <VueBackgroundPlayer v-for="{ id, video } in featureVideos" :key="id" :playback-id="video.muxPlaybackId" />
 </template>
 ```
 
@@ -127,18 +127,18 @@ const { heroVideo, featureVideos } = data.homePage;
 
 ```svelte
 <script>
-  import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/svelte';
+  import { SvelteBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/svelte';
 
   let { data } = $props();
   let { heroVideo, featureVideos } = $derived(data.homePage);
 </script>
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
-<SmarterBackgroundVideo playbackId={heroVideo.video.muxPlaybackId} priority />
+<SvelteBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
 
 <!-- Below the fold: each loads as it nears the viewport. -->
 {#each featureVideos as { id, video } (id)}
-  <SmarterBackgroundVideo playbackId={video.muxPlaybackId} />
+  <SvelteBackgroundPlayer playbackId={video.muxPlaybackId} />
 {/each}
 ```
 
@@ -146,16 +146,16 @@ const { heroVideo, featureVideos } = data.homePage;
 
 ```astro
 ---
-import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/astro';
+import { AstroBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/astro';
 
 const { heroVideo, featureVideos } = Astro.props.data.homePage;
 ---
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
-<SmarterBackgroundVideo playbackId={heroVideo.video.muxPlaybackId} priority />
+<AstroBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
 
 <!-- Below the fold: each loads as it nears the viewport. -->
-{featureVideos.map(({ video }) => <SmarterBackgroundVideo playbackId={video.muxPlaybackId} />)}
+{featureVideos.map(({ video }) => <AstroBackgroundPlayer playbackId={video.muxPlaybackId} />)}
 ```
 
 ## Parameters
@@ -188,11 +188,11 @@ The tag takes these attributes. The components take them as camelCase props: `pl
 
 Mux has its own element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). We compared against its version 0.2.3. It aims for a small bundle; this element aims to deliver less video.
 
-| | `@mux/mux-background-video` | `<smarter-background-video>` |
+| | `@mux/mux-background-video` | `<background-player>` |
 |---|---|---|
 | Starts loading | At page load | When the element nears the viewport |
 | Plays | Always, on screen or not | Only while on screen and the tab is visible |
-| Buffers ahead | 15 s | 10 s while playing, about 2 s while paused |
+| Buffers ahead | 15 s, always. It keeps playing after the visitor scrolls past, so it keeps downloading until it holds the whole loop | 10 s while playing. Off screen it pauses and stops once about 2 s are buffered |
 | Quality | One fixed rendition: the highest under `max-resolution`, else the stream's first | Picked from the element's size and the screen's pixel density, up to 1080p by default |
 | Poster | None; add your own `<img>` | Mux's first frame, by default |
 | Mux video quality levels | Basic and Premium only (fMP4 segments) | All, including Plus (MPEG-TS segments) |

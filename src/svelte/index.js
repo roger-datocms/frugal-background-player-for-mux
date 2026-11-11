@@ -1,1 +1,1 @@
-export { default as SmarterBackgroundVideo } from './SmarterBackgroundVideo.svelte';
+export { default as SvelteBackgroundPlayer } from './SvelteBackgroundPlayer.svelte';

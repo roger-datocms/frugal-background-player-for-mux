@@ -1,4 +1,4 @@
-export { default as SmarterBackgroundVideo } from './SmarterBackgroundVideo.astro';
-export type { MaxResolution, SmarterBackgroundVideoProps } from '../props.js';
-export type { SmarterBackgroundVideoElement } from '../element.js';
+export { default as AstroBackgroundPlayer } from './AstroBackgroundPlayer.astro';
+export type { MaxResolution, BackgroundPlayerProps } from '../props.js';
+export type { BackgroundPlayerElement } from '../element.js';
 export type { PlayerState } from '../controller.js';

@@ -100,7 +100,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   const connection = (navigator as Navigator & { connection?: EventTarget & { saveData?: boolean } }).connection ?? null;
 
   const log = (...args: unknown[]): void => {
-    if (options.isDebug) console.debug(`[smarter-background-video #${id}]`, ...args);
+    if (options.isDebug) console.debug(`[background-player #${id}]`, ...args);
   };
 
   /** Builds the shadow tree with DOM calls, so pages with a Trusted Types policy need no exemption. */

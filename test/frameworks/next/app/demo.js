@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import 'mux-smarter-background-video-player';
+import 'unofficial-smart-background-player-for-mux';
 
 const style = { display: 'block', width: '100%', aspectRatio: '16 / 9' };
 
@@ -28,11 +28,11 @@ export const Demo = () => {
       <button id="toggle" onClick={() => setIsPaused((value) => !value)}>Toggle</button>
       <output id="states">{states.join(' ')}</output>
       <output id="prop-states">{propStates.join(' ')}</output>
-      <smarter-background-video ref={hero} id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority paused={isPaused} style={style} onstatechange={onPropStateChange}>
+      <background-player ref={hero} id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority paused={isPaused} style={style} onstatechange={onPropStateChange}>
         <p id="overlay">Overlay text</p>
-      </smarter-background-video>
+      </background-player>
       <div style={{ height: '120vh' }} />
-      <smarter-background-video id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style={style} />
+      <background-player id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style={style} />
     </main>
   );
 };

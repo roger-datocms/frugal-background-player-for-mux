@@ -19,8 +19,8 @@
       const id = params.get('id');
       let element;
       if (params.get('player') === 'smarter') {
-        await import('/dist/standalone/smarter-background-video.js');
-        element = document.createElement('smarter-background-video');
+        await import('/dist/standalone/background-player.js');
+        element = document.createElement('background-player');
         element.setAttribute('playback-id', id);
         if (top === 0) element.setAttribute('priority', '');
       } else {

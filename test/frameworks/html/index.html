@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <title>Plain HTML</title>
-    <script type="module" src="/dist/standalone/smarter-background-video.js"></script>
+    <script type="module" src="/dist/standalone/background-player.js"></script>
   </head>
   <body>
     <main>
@@ -11,11 +11,11 @@
       <a id="to-other" href="other.html">Other page</a>
       <button id="toggle">Toggle</button>
       <output id="states"></output>
-      <smarter-background-video id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority style="display: block; width: 100%; aspect-ratio: 16 / 9">
+      <background-player id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority style="display: block; width: 100%; aspect-ratio: 16 / 9">
         <p id="overlay">Overlay text</p>
-      </smarter-background-video>
+      </background-player>
       <div style="height: 120vh"></div>
-      <smarter-background-video id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style="display: block; width: 100%; aspect-ratio: 16 / 9"></smarter-background-video>
+      <background-player id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style="display: block; width: 100%; aspect-ratio: 16 / 9"></background-player>
     </main>
     <script type="module">
       // A module script runs after the element is defined, so it reads the current state first.

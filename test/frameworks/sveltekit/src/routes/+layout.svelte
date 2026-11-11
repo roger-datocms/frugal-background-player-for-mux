@@ -1,6 +1,6 @@
 <script>
   // Runs on the server too, where it registers nothing.
-  import 'mux-smarter-background-video-player';
+  import 'unofficial-smart-background-player-for-mux';
 
   let { children } = $props();
 </script>

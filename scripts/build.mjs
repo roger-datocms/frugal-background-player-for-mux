@@ -22,7 +22,7 @@ writeFileSync('dist/react.js', `'use client';\n${readFileSync('dist/react.js', '
 for (const framework of ['svelte', 'astro']) cpSync(`src/${framework}`, `dist/${framework}`, { recursive: true });
 await build({
   ...shared,
-  entryPoints: { 'smarter-background-video': 'src/index.ts' },
+  entryPoints: { 'background-player': 'src/index.ts' },
   outdir: 'dist/standalone',
   splitting: true,
   minify: true,

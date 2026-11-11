@@ -1,13 +1,13 @@
 import type { Component, Snippet } from 'svelte';
 import type { HTMLAttributes } from 'svelte/elements';
-import type { SmarterBackgroundVideoElement } from '../element.js';
-import type { ErrorDetail, SmarterBackgroundVideoProps, StateChangeDetail } from '../props.js';
+import type { BackgroundPlayerElement } from '../element.js';
+import type { ErrorDetail, BackgroundPlayerProps, StateChangeDetail } from '../props.js';
 
-export type { MaxResolution, SmarterBackgroundVideoProps, StateChangeDetail, ErrorDetail } from '../props.js';
-export type { SmarterBackgroundVideoElement } from '../element.js';
+export type { MaxResolution, BackgroundPlayerProps, StateChangeDetail, ErrorDetail } from '../props.js';
+export type { BackgroundPlayerElement } from '../element.js';
 export type { PlayerState } from '../controller.js';
 
-export type SmarterBackgroundVideoSvelteProps = SmarterBackgroundVideoProps &
+export type SvelteBackgroundPlayerProps = BackgroundPlayerProps &
   Omit<HTMLAttributes<HTMLElement>, 'onerror' | 'children'> & {
     /** Placeholder shown until the poster loads, or content laid over the video. */
     children?: Snippet;
@@ -15,8 +15,8 @@ export type SmarterBackgroundVideoSvelteProps = SmarterBackgroundVideoProps &
     onstatechange?: (detail: StateChangeDetail) => void;
     onerror?: (detail: ErrorDetail) => void;
     /** The element, through `bind:element`. */
-    element?: SmarterBackgroundVideoElement | null;
+    element?: BackgroundPlayerElement | null;
   };
 
-/** `<smarter-background-video>` as a Svelte 5 component. */
-export declare const SmarterBackgroundVideo: Component<SmarterBackgroundVideoSvelteProps, {}, 'element'>;
+/** `<background-player>` as a Svelte 5 component. */
+export declare const SvelteBackgroundPlayer: Component<SvelteBackgroundPlayerProps, {}, 'element'>;

@@ -5,7 +5,7 @@
  */
 
 /** Where the bandwidth measurement survives page navigations within a tab. */
-const STORAGE_KEY = 'smarter-background-video:bandwidth';
+const STORAGE_KEY = 'background-player:bandwidth';
 
 /** A preload slot is given up after this long even if its player never reports back, so the queue can't stall. */
 const SLOT_TIMEOUT_MS = 8000;

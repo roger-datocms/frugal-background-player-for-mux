@@ -137,8 +137,8 @@ try {
   };
   const add = (attributes, top) =>
     run(
-      `const element = document.createElement('smarter-background-video');
-       element.id = 'video-' + (document.querySelectorAll('smarter-background-video').length + 1);
+      `const element = document.createElement('background-player');
+       element.id = 'video-' + (document.querySelectorAll('background-player').length + 1);
        for (const [name, value] of Object.entries(arguments[0])) element.setAttribute(name, value);
        element.setAttribute('style', 'position: absolute; left: 0; top: ' + arguments[1] + 'px; width: 100%; aspect-ratio: 16 / 9;');
        document.body.style.minHeight = (arguments[1] + 5000) + 'px';
