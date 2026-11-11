@@ -22,6 +22,10 @@ This is an independent project. It is not made or endorsed by Mux.
 
 ## Measured
 
+Both players side by side on a phone over "Fast 4G", in seven scenarios (`npm run demo-video`):
+
+https://github.com/user-attachments/assets/2cc8c726-1aa4-4cd4-ac6d-7b0f90093aea
+
 Streaming time billed, and megabytes downloaded, for the same public Mux videos. Mux Player 3.14.1 is configured as the DatoCMS components configure it (`preload="metadata"`), with the usual play-while-visible logic.
 
 | Scenario | Mux Player 3.14.1 | `<smarter-background-video>` |
