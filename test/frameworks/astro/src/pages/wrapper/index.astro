@@ -1,0 +1,29 @@
+---
+import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/astro';
+import Base from '../../layouts/Base.astro';
+---
+
+<Base title="Astro, Astro wrapper">
+  <main>
+    <h1>Astro, Astro wrapper</h1>
+    <a id="to-other" href="/wrapper/other">Other page</a>
+    <button id="toggle">Toggle</button>
+    <output id="states"></output>
+    <SmarterBackgroundVideo id="hero" playbackId="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority style="display: block; width: 100%; aspect-ratio: 16 / 9">
+      <p id="overlay">Overlay text</p>
+    </SmarterBackgroundVideo>
+    <div style="height: 120vh"></div>
+    <SmarterBackgroundVideo id="below" playbackId="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style="display: block; width: 100%; aspect-ratio: 16 / 9" />
+  </main>
+  <script>
+    document.addEventListener('astro:page-load', () => {
+      const hero = document.getElementById('hero');
+      const states = document.getElementById('states');
+      if (!hero || !states) return;
+      hero.addEventListener('statechange', (event) => {
+        states.textContent += ` ${(event as CustomEvent).detail.state}`;
+      });
+      document.getElementById('toggle')?.addEventListener('click', () => hero.toggleAttribute('paused'));
+    });
+  </script>
+</Base>

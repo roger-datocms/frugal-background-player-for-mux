@@ -1,0 +1,16 @@
+---
+// `<smarter-background-video>` as an Astro component. Props are the element's attributes in camelCase; the slot is
+// the placeholder or overlay. Listen to events with a client script on the element, as with any tag.
+import type { HTMLAttributes } from 'astro/types';
+import { toAttributes, type SmarterBackgroundVideoProps } from '../props.js';
+
+type Props = SmarterBackgroundVideoProps & HTMLAttributes<'div'>;
+
+const attributes = toAttributes(Astro.props);
+---
+
+<smarter-background-video {...attributes}><slot /></smarter-background-video>
+
+<script>
+  import '../index.js';
+</script>

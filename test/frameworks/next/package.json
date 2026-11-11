@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "mux-smarter-background-video-player": "file:../../..",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

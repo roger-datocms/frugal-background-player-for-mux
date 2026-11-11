@@ -1,7 +1,7 @@
 {
   "name": "mux-smarter-background-video-player",
-  "version": "0.1.0",
-  "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and never downloads a loop twice.",
+  "version": "0.2.0",
+  "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and never downloads a loop twice. With React, Vue, Svelte and Astro components.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -17,6 +17,25 @@
       "import": "./dist/element.js",
       "default": "./dist/element.js"
     },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js",
+      "default": "./dist/react.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js",
+      "default": "./dist/vue.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte/index.d.ts",
+      "svelte": "./dist/svelte/index.js",
+      "default": "./dist/svelte/index.js"
+    },
+    "./astro": {
+      "types": "./dist/astro/index.d.ts",
+      "default": "./dist/astro/index.js"
+    },
     "./standalone": "./dist/standalone/smarter-background-video.js",
     "./package.json": "./package.json"
   },
@@ -26,6 +45,10 @@
   ],
   "sideEffects": [
     "./dist/index.js",
+    "./dist/react.js",
+    "./dist/vue.js",
+    "./dist/svelte/*",
+    "./dist/astro/*",
     "./dist/standalone/*.js"
   ],
   "scripts": {
@@ -41,7 +64,7 @@
     "test:safari": "npm run build && node test/browsers/run.mjs",
     "test:firefox": "npm run build && node test/browsers/run.mjs --browser firefox",
     "test:android": "npm run build && node test/browsers/run.mjs --android",
-    "test:frameworks": "node test/frameworks/run.mjs",
+    "test:frameworks": "node test/frameworks/prepare.mjs && playwright test -c playwright.frameworks.config.ts",
     "compare": "npm run build && node scripts/compare.mjs",
     "demo-video": "npm run build && node scripts/demo-video.mjs",
     "demo-safari": "npm run build && node scripts/demo-safari.mjs"
@@ -52,8 +75,34 @@
   "devDependencies": {
     "@playwright/test": "1.63.0",
     "@types/node": "^22.20.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
     "esbuild": "^0.25.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svelte": "^5.57.3",
     "typescript": "^5.6.0",
-    "vitest": "^3.0.0"
+    "vitest": "^3.0.0",
+    "vue": "^3.5.45"
+  },
+  "peerDependencies": {
+    "astro": ">=4",
+    "react": ">=18",
+    "svelte": ">=5",
+    "vue": ">=3.3"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "astro": {
+      "optional": true
+    }
   }
 }

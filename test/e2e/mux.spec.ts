@@ -1,20 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import { VIDEOS } from '../videos';
 import { addVideo, openPage, snapshot, trackRequests, waitForState, waitForTime } from './helpers';
 
-/**
- * These run against real Mux streams: public videos from www.datocms.com. They need the network, so they are tagged
- * `@mux` and run with `npm run test:mux`, apart from the offline suite.
- */
-const VIDEOS = {
-  /** 10.7 s, 3 segments, 480×270 to 1920×1080. */
-  short: 'goGuGfWk00LaymzN28ox44TAz00xOxea8i',
-  /** 61.7 s, 414×270 to 1656×1080. */
-  minute: '41n005I01cshC02vPeSunBhVOYGomfIUOd02',
-  /** 12.2 s portrait, 270×362 to 466×624. */
-  portrait: 'uzYE02PAHSMwU91m01CoQtM00xMZuLr1Tm3',
-  /** 114.5 s, up to 3840×2160. */
-  fourK: 'J4hewLsYwGljp7i5zPXKCtub2xmcsxeW',
-} as const;
+// These run against real Mux streams, so they need the network: tagged `@mux` and run with `npm run test:mux`, apart
+// from the offline suite. The videos live in the DatoCMS test project (see test/videos.ts).
 
 const isSegment = (url: string): boolean => /\.mux\.com\/v1\/chunk\//.test(url);
 const playlistRequests = (requests: string[]): URL[] => requests.filter((url) => url.includes('stream.mux.com/')).map((url) => new URL(url));
@@ -46,7 +35,6 @@ test.describe('@mux', () => {
   });
 
   test('downloads a real loop once', async ({ page }) => {
-    test.slow();
     const requests = trackRequests(page);
     const id = await addVideo(page, { 'playback-id': VIDEOS.short }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
     await waitForState(page, id, 'playing', 30_000);
@@ -55,8 +43,10 @@ test.describe('@mux', () => {
     await expect.poll(async () => (await snapshot(page, id)).stats?.isFullyBuffered, { timeout: 30_000 }).toBe(true);
     const segmentsAfterBuffering = requests.filter(isSegment).length;
     expect(segmentsAfterBuffering).toBe(3);
-    // Two more passes.
-    await page.waitForTimeout(24_000);
+    // Past the loop point once: the second pass must come from memory.
+    await waitForTime(page, id, 10);
+    await expect.poll(async () => (await snapshot(page, id)).currentTime, { timeout: 15_000 }).toBeLessThan(3);
+    await page.waitForTimeout(1000);
     expect(requests.filter(isSegment).length).toBe(segmentsAfterBuffering);
     expect((await snapshot(page, id)).state).toBe('playing');
   });
@@ -74,14 +64,14 @@ test.describe('@mux', () => {
 
   test('picks renditions from the real ladder by the size of the box', async ({ page }) => {
     const dpr = await page.evaluate(() => Math.min(devicePixelRatio, 2));
-    // Ladder widths: 414, 552, 828, 1104, 1656.
+    // Ladder widths: 414, 736, 1104, 1656.
     const small = await addVideo(page, { 'playback-id': VIDEOS.minute }, { style: 'width: 300px; aspect-ratio: 3 / 2;' });
     const large = await addVideo(page, { 'playback-id': VIDEOS.minute }, { top: 250, style: 'width: 900px; aspect-ratio: 3 / 2;' });
     await waitForState(page, small, 'playing', 30_000);
     const stats = (await snapshot(page, small)).stats;
     test.skip(stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
-    expect(stats!.capHeight).toBe(dpr === 1 ? 270 : 360);
-    await expect.poll(async () => (await snapshot(page, large)).stats?.capHeight, { timeout: 30_000 }).toBe(dpr === 1 ? 540 : 1080);
+    expect(stats!.capHeight).toBe(dpr === 1 ? 270 : 480);
+    await expect.poll(async () => (await snapshot(page, large)).stats?.capHeight, { timeout: 30_000 }).toBe(dpr === 1 ? 720 : 1080);
   });
 
   test('sizes a portrait video, and honors max-resolution on the server', async ({ page }) => {
@@ -90,9 +80,9 @@ test.describe('@mux', () => {
     await waitForState(page, id, 'playing', 30_000);
     expect(playlistRequests(requests)[0]!.searchParams.get('max_resolution')).toBe('360p');
     const playing = await snapshot(page, id);
-    // Mux names tiers after the shorter side: 360×482 is the largest rendition within 360p.
+    // Mux names tiers after the shorter side: 270×362 is the largest rendition within 360p.
     expect(playing.videoWidth).toBeLessThanOrEqual(360);
-    if (playing.stats?.engine === 'hls.js') expect(playing.stats.capHeight).toBe(482);
+    if (playing.stats?.engine === 'hls.js') expect(playing.stats.capHeight).toBe(362);
   });
 
   test('keeps 4K renditions out unless asked', async ({ page }) => {

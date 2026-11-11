@@ -4,7 +4,7 @@
 
 It plays the same Mux streams as Mux Player, but it downloads far less of them. It loads a video only when the visitor is about to see it, buffers a few seconds instead of the whole video, and never downloads a loop twice.
 
-It is one element with no framework code, so it works in plain HTML, React, Vue, Svelte and Astro.
+It is one element with no framework code, so it works in plain HTML and every framework. The package also ships a component for React, Vue, Svelte and Astro ([Frameworks](#frameworks)).
 
 This is an independent project. It is not made or endorsed by Mux.
 
@@ -54,6 +54,14 @@ import 'mux-smarter-background-video-player';
 
 ```html
 <smarter-background-video playback-id="YOUR_PLAYBACK_ID" style="width: 100%; aspect-ratio: 16 / 9"></smarter-background-video>
+```
+
+Or, in React (likewise from `/vue`, `/svelte` or `/astro`):
+
+```jsx
+import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/react';
+
+<SmarterBackgroundVideo playbackId="YOUR_PLAYBACK_ID" style={{ width: '100%', aspectRatio: '16 / 9' }} />;
 ```
 
 Without a bundler, run `npm run build` and host the `dist/standalone/` folder. It contains the element (18 KB, 7 KB gzipped) and hls.js as a separate file, which loads only when the first video comes near:
@@ -163,10 +171,86 @@ smarter-background-video:state(playing) { outline: 2px solid lime; }
 
 ## Frameworks
 
-Use the tag directly. It takes only string and boolean attributes, so no wrapper is needed.
+### Components
+
+Each framework has its own entry point. Importing one registers the element, and pulls in no other framework's code.
+
+| Framework | Import | Needs |
+|---|---|---|
+| React | `mux-smarter-background-video-player/react` | React 18 or 19 |
+| Vue, Nuxt | `mux-smarter-background-video-player/vue` | Vue 3.3 or later |
+| Svelte, SvelteKit | `mux-smarter-background-video-player/svelte` | Svelte 5 |
+| Astro | `mux-smarter-background-video-player/astro` | Astro 4 or later |
+
+Each component is named `SmarterBackgroundVideo`. Its props are the [attributes](#attributes) in camelCase: `playback-id` becomes `playbackId`, `no-loop` becomes `noLoop`. Boolean props take `true` and `false`; numbers can be numbers. Other props (`class`, `style`, `id`, `aria-*`) go to the element. Children go inside it, as the placeholder or as overlaid content.
+
+The state callback runs once with the current state when the component mounts, with `previous: null`, then on every change. So a server-rendered component never misses a state.
+
+**React.** The ref is the element, with `play()`, `pause()`, `state`, `video` and `stats`. The file is marked `'use client'`, so Next.js server components can render it too (without callbacks).
+
+```jsx
+import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/react';
+
+const Hero = () => {
+  const [isPaused, setIsPaused] = useState(false);
+  return (
+    <section>
+      <SmarterBackgroundVideo playbackId="…" priority paused={isPaused} aspectRatio="16/9" onStateChange={({ state }) => console.log(state)}>
+        <h1>Headline over the video</h1>
+      </SmarterBackgroundVideo>
+      <button onClick={() => setIsPaused(!isPaused)}>Pause background video</button>
+    </section>
+  );
+};
+```
+
+**Vue and Nuxt.** No `isCustomElement` setting and no client plugin. A template ref exposes `element`.
+
+```vue
+<script setup>
+import { ref } from 'vue';
+import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/vue';
+
+const isPaused = ref(false);
+</script>
+
+<template>
+  <SmarterBackgroundVideo playback-id="…" priority :paused="isPaused" aspect-ratio="16/9" @state-change="({ state }) => console.log(state)" />
+</template>
+```
+
+**Svelte.** Callbacks are lowercase, as Svelte 5's are. `bind:element` gives the element.
+
+```svelte
+<script>
+  import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/svelte';
+
+  let isPaused = $state(false);
+</script>
+
+<SmarterBackgroundVideo playbackId="…" priority paused={isPaused} aspectRatio="16/9" onstatechange={({ state }) => console.log(state)} />
+```
+
+**Astro.** The component renders the tag on the server and adds the script that registers it. Astro components have no client callbacks: add listeners in a `<script>`, as for any tag.
+
+```astro
+---
+import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/astro';
+---
+
+<SmarterBackgroundVideo playbackId="…" priority aspectRatio="16/9" />
+```
+
+**TypeScript.** Each entry point exports the props type (`SmarterBackgroundVideoReactProps`, `SmarterBackgroundVideoSvelteProps`, or `SmarterBackgroundVideoProps` for all), `StateChangeDetail`, `PlayerState` and `SmarterBackgroundVideoElement`.
+
+These components are for the alpha. They are meant to move into the DatoCMS libraries later (`react-datocms`, `vue-datocms`, `@datocms/svelte`, `@datocms/astro`).
+
+### The tag
+
+The tag works without a component. It takes only string and boolean attributes.
 
 - **Svelte, Astro, plain HTML:** nothing to configure.
-- **React:** attributes work in React 18 and 19. For events, add the listener through a ref (below).
+- **React:** attributes work in React 18 and 19. For events, add the listener through a ref (below). In React 18, write `class`, not `className`.
 - **Vue:** tell the compiler it is a custom element: `compilerOptions.isCustomElement = (tag) => tag === 'smarter-background-video'`. In Nuxt, set it under `vue.compilerOptions` and import the package from a `.client` plugin.
 - **Server-side rendering:** importing the package in Node is safe; it registers nothing there. The import that registers the element must also run in the browser. In Next.js, import it from a client component.
 - **Hydration:** the element changes only its own shadow tree, never its children or attributes. Next.js, Nuxt and SvelteKit report no hydration mismatch.
@@ -186,18 +270,22 @@ useEffect(() => {
 
 return <smarter-background-video ref={hero} playback-id="YOUR_PLAYBACK_ID" paused={isPaused} />;
 ```
-- **TypeScript:** `SmarterBackgroundVideoElement` types the element. Call `defineSmarterBackgroundVideo('my-tag')` from `mux-smarter-background-video-player/element` to choose another tag name.
 
-`npm run test:frameworks` builds a small app in each framework, installs this package into it as npm would, and checks it in Chromium, Firefox and WebKit:
+- **TypeScript:** `SmarterBackgroundVideoElement` types the element. Call `defineSmarterBackgroundVideo('my-tag')` from `mux-smarter-background-video-player/element` to choose another tag name. The components always use the default tag.
+
+### Tests
+
+`npm run test:frameworks` builds a small app in each framework, installs this package into it as npm would, and checks it with Playwright in Chromium, Firefox and WebKit. Each framework app has the same page twice: once with the tag, once with the component. A plain HTML page checks the bare tag the same way. `FRAMEWORKS=next,astro npm run test:frameworks` runs some apps only; add `-- --project=chromium` for one browser.
 
 | App | Versions tested | Result |
 |---|---|---|
+| Plain HTML | | All checks pass |
 | Next.js, App Router | Next.js 16.4, React 19.3 | All checks pass, with the ref listener above |
 | Nuxt | Nuxt 4.5, Vue 3.5 | All checks pass |
 | SvelteKit | SvelteKit 3.1, Svelte 5.57 | All checks pass |
 | Astro, with client-side navigation | Astro 7.4 | All checks pass |
 
-Each app is checked for: server-rendered tags, playback after hydration, intact child content, a preload below the fold, a `statechange` listener, a bound `paused` attribute, no downloads after navigating away, playback after navigating back, a clean console, and no hydration mismatch on the dev server.
+Each page is checked for: server-rendered tags, playback after hydration, intact child content, a preload below the fold, a `statechange` listener, a bound `paused` attribute, no downloads after navigating away, playback after navigating back, a clean console, and no hydration mismatch on the dev server.
 
 A separate smoke test renders the tag from React 18, React 19 and Vue 3 without a server.
 
@@ -221,6 +309,8 @@ A separate smoke test renders the tag from React 18, React 19 and Vue 3 without 
 3. Without one, it starts at the playlist's first rendition. If the first segment arrives fast and playback has not started, it restarts the preload at the better rendition. If playback has started, it switches up for the remaining segments.
 
 **Loop.** hls.js normally drops video more than a set time behind the playhead; Mux Player sets that to 30 seconds. The element keeps the whole loop when it fits in `max-loop-memory`. When the loop is complete, it stops the hls.js loader, so no request can follow. If the browser evicts part of the buffer under memory pressure, playback stalls briefly and the loader restarts.
+
+**Frozen playhead (WebKit).** Mux streams often start a few frames after zero. hls.js seeks over that gap, and when WebKit receives the seek before it decodes the first frame, the video can freeze: it reports playing, has the data, and never advances. In Playwright's WebKit, under load, this hit about one page in five. While a video plays, the element checks every second; if the playhead hasn't moved with data buffered ahead, it seeks to the same position, which unfreezes it.
 
 **Poster.** The default poster is Mux's thumbnail of the exact frame the video starts on, sized for the box. The video fades in over it, so the switch is invisible.
 
@@ -281,7 +371,7 @@ If a page uses both this element and Mux Player through a bundler, both import t
 npm install          # also builds dist/
 npm test             # type check, unit tests, browser tests in Chromium, Firefox and WebKit, phone profiles
 npm run test:mux     # browser tests against real Mux streams (needs the network)
-npm run test:frameworks  # Next.js, Nuxt, SvelteKit and Astro apps (needs the network; installs each framework)
+npm run test:frameworks  # plain HTML, Next.js, Nuxt, SvelteKit and Astro apps (needs the network; installs each framework)
 npm run test:safari  # real Safari on macOS; add `-- --ios` for the iOS Simulator
 npm run test:firefox # real Firefox on macOS
 npm run test:android # Chrome on a running Android emulator or device
@@ -291,6 +381,8 @@ npm run demo-safari  # measures both players in Safari in the iOS Simulator, wit
 npm run demo-safari -- --platforms ios,macos  # also in desktop Safari, which opens a window for each run
 npm run demo         # demo page with live figures
 ```
+
+`test:mux`, `test:frameworks` and the real-browser runs play videos from a DatoCMS test project (`test/videos.ts`), copied from www.datocms.com, so test runs add no streaming to the website's videos.
 
 The browser tests play HLS streams that `scripts/make-fixtures.sh` generates with ffmpeg on first run: MPEG-TS and fragmented MP4, landscape and portrait, 3 to 30 seconds.
 

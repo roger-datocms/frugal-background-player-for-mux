@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "mux-smarter-background-video-player": "file:../../..",
     "nuxt": "^4.5.2",
     "vue": "^3.5.45"
   }

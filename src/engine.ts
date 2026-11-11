@@ -15,6 +15,8 @@ const PARTIAL_BACK_BUFFER_SECONDS = 30;
 export const MAX_DPR = 2;
 /** A stall only counts as a missing buffer when less than this is buffered ahead; seeks stall briefly too. */
 const STALL_BUFFER_SECONDS = 0.5;
+/** How often a playing video is checked for a frozen playhead. */
+const FROZEN_CHECK_MS = 1000;
 /** Largest gap between the playhead and the start of the buffer that a not-yet-played video skips. */
 const START_GAP_SECONDS = 0.5;
 /**
@@ -166,6 +168,8 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   let networkRetries = 0;
   let mediaRecoveries = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let frozenTimer: ReturnType<typeof setInterval> | undefined;
+  let lastCheckedTime = -1;
 
   const renditions = (): Rendition[] => hls.levels.map(({ width, height, bitrate }) => ({ width, height, bitrate }));
 
@@ -259,6 +263,20 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     isLoaderStopped = true;
     hls.stopLoad();
     events.log('loop fully buffered, loader stopped');
+  };
+
+  /**
+   * WebKit can freeze a video that hls.js seeks over the gap at the start of a stream before the first frame is
+   * decoded (`bufferSeekOverHole` at readyState 1): it has the data, never advances, and hls.js's own nudge doesn't
+   * help. Its readyState may stay at 1 or reach 4. Seeking to the same position again unfreezes it.
+   */
+  const unfreeze = (): void => {
+    const time = video.currentTime;
+    const isFrozen = time === lastCheckedTime && !video.paused && !video.seeking && !video.ended && video.readyState >= HTMLMediaElement.HAVE_METADATA;
+    lastCheckedTime = time;
+    if (!isFrozen || bufferedAhead(video.buffered, time) < STALL_BUFFER_SECONDS) return;
+    events.log(`playhead frozen at ${time.toFixed(3)} with data ahead; seeking in place`);
+    video.currentTime = time;
   };
 
   /** The browser may evict buffered media under memory pressure; playback then stalls until the loader is back. */
@@ -366,6 +384,9 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     setPlaying: (shouldPlay) => {
       isPlaying = shouldPlay;
       hls.config.maxBufferLength = shouldPlay ? options.bufferSeconds : PRELOAD_SECONDS;
+      clearInterval(frozenTimer);
+      lastCheckedTime = -1;
+      if (shouldPlay) frozenTimer = setInterval(unfreeze, FROZEN_CHECK_MS);
       if (shouldPlay) {
         wantsLoad = true;
         startLoadIfReady();
@@ -386,6 +407,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     destroy: () => {
       isDestroyed = true;
       clearTimeout(retryTimer);
+      clearInterval(frozenTimer);
       video.removeEventListener('waiting', onWaiting);
       hls.destroy();
     },

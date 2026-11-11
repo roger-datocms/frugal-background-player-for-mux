@@ -1,0 +1,81 @@
+import type { PlayerState } from './controller.js';
+
+/** Rendition tiers `maxResolution` accepts, plus `none` for no cap. */
+export type MaxResolution = '270p' | '360p' | '480p' | '540p' | '720p' | '1080p' | '1440p' | '2160p' | 'none';
+
+/**
+ * The element's attributes as framework props, in camelCase. Each one maps to the attribute of the same name in
+ * kebab-case; the README's attribute table documents them.
+ */
+export type SmarterBackgroundVideoProps = {
+  playbackId?: string;
+  src?: string;
+  priority?: boolean;
+  clipStart?: number;
+  clipEnd?: number;
+  maxResolution?: MaxResolution;
+  buffer?: number;
+  preload?: 'segment' | 'none';
+  /** A share of the viewport (`2`, `'200%'`) or pixels (`'800px'`). */
+  mountMargin?: string | number;
+  /** Like `mountMargin`, or `'none'`. */
+  unloadMargin?: string | number;
+  playThreshold?: number;
+  /** `'16/9'`, `'16:9'` or `1.78`. */
+  aspectRatio?: string | number;
+  /** A poster URL, or `'none'`. */
+  poster?: string;
+  paused?: boolean;
+  noLoop?: boolean;
+  reducedMotion?: 'poster' | 'play';
+  saveData?: 'poster' | 'play';
+  maxLoopMemory?: number;
+  customDomain?: string;
+  debug?: boolean;
+};
+
+/** `detail` of the element's `statechange` event. Wrappers also report the state at mount, with `previous: null`. */
+export type StateChangeDetail = { state: PlayerState; previous: PlayerState | null };
+
+/** `detail` of the element's `error` event. */
+export type ErrorDetail = { reason: string };
+
+/** Every prop, with its attribute. Kept in step with `OBSERVED_ATTRIBUTES` by a unit test. */
+export const PROP_ATTRIBUTES = {
+  playbackId: 'playback-id',
+  src: 'src',
+  priority: 'priority',
+  clipStart: 'clip-start',
+  clipEnd: 'clip-end',
+  maxResolution: 'max-resolution',
+  buffer: 'buffer',
+  preload: 'preload',
+  mountMargin: 'mount-margin',
+  unloadMargin: 'unload-margin',
+  playThreshold: 'play-threshold',
+  aspectRatio: 'aspect-ratio',
+  poster: 'poster',
+  paused: 'paused',
+  noLoop: 'no-loop',
+  reducedMotion: 'reduced-motion',
+  saveData: 'save-data',
+  maxLoopMemory: 'max-loop-memory',
+  customDomain: 'custom-domain',
+  debug: 'debug',
+} as const satisfies Record<keyof SmarterBackgroundVideoProps, string>;
+
+/**
+ * Turns props into the attributes to render on the tag. Booleans become present (`''`) or absent, numbers become
+ * strings, and absent props stay absent. Keys that aren't element props (`class`, `style`, `id`, children…) pass
+ * through unchanged.
+ */
+export const toAttributes = (props: Record<string, unknown>): Record<string, unknown> => {
+  const attributes: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(props)) {
+    const attribute = (PROP_ATTRIBUTES as Record<string, string>)[key];
+    if (attribute === undefined) attributes[key] = value;
+    else if (value === true) attributes[attribute] = '';
+    else if (value !== false && value !== undefined && value !== null) attributes[attribute] = String(value);
+  }
+  return attributes;
+};

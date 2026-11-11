@@ -28,11 +28,11 @@ export const Demo = () => {
       <button id="toggle" onClick={() => setIsPaused((value) => !value)}>Toggle</button>
       <output id="states">{states.join(' ')}</output>
       <output id="prop-states">{propStates.join(' ')}</output>
-      <smarter-background-video ref={hero} id="hero" playback-id="goGuGfWk00LaymzN28ox44TAz00xOxea8i" priority paused={isPaused} style={style} onstatechange={onPropStateChange}>
+      <smarter-background-video ref={hero} id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority paused={isPaused} style={style} onstatechange={onPropStateChange}>
         <p id="overlay">Overlay text</p>
       </smarter-background-video>
       <div style={{ height: '120vh' }} />
-      <smarter-background-video id="below" playback-id="5Tz902WgAavFoB025U5eNZ5fHubUk6tzwa" style={style} />
+      <smarter-background-video id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style={style} />
     </main>
   );
 };

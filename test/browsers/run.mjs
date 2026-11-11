@@ -31,8 +31,8 @@ const PORT = 4173;
 const DRIVER_PORT = 4723 + Math.floor(Math.random() * 300);
 const XCODE = '/Applications/Xcode.app/Contents/Developer';
 const FIXTURE = '/test/fixtures/loop30/master.m3u8';
-/** A public 10.7 s video from www.datocms.com. */
-const MUX_ID = 'goGuGfWk00LaymzN28ox44TAz00xOxea8i';
+/** The 10.7 s video of the DatoCMS test project (test/videos.ts). */
+const MUX_ID = '4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const simctl = (...simctlArgs) => spawnSync('xcrun', ['simctl', ...simctlArgs], { encoding: 'utf8', env: { ...process.env, DEVELOPER_DIR: process.env.DEVELOPER_DIR ?? XCODE } });
