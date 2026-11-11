@@ -244,6 +244,15 @@ Callbacks: `onStateChange` and `onError` in React, `@state-change` and `@error` 
 - **iPhones before iOS 17.1** use native HLS, so Safari decides the buffer. Lazy loading, the quality cap and pausing still work.
 - **Memory:** players stay loaded. On pages with dozens of videos, set `unload-margin`.
 
+## Compared with the DatoCMS video players
+
+DatoCMS's `<VideoPlayer>` in [`react-datocms`](https://github.com/datocms/react-datocms/blob/master/docs/video-player.md), [`vue-datocms`](https://github.com/datocms/vue-datocms/tree/master/src/components/VideoPlayer) and [`datocms-svelte`](https://github.com/datocms/datocms-svelte/tree/main/src/lib/components/VideoPlayer) wraps [Mux Player](https://www.mux.com/player). Mux Player suits videos people choose to watch: controls, sound, captions, fullscreen, and a deep buffer.
+
+A background video differs. Nobody presses play, many visitors scroll past, and every delivered second bills. So `<background-player>` drives hls.js, the engine inside Mux Player, directly.
+
+- **Use `<VideoPlayer>`** for videos people watch.
+- **Use `<background-player>`** for muted, looping decoration. A page can use both.
+
 ## Compared with Mux Background Video
 
 Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). **It can't play DatoCMS videos:** it supports only fMP4 (Basic and Premium), and DatoCMS uses Plus (MPEG-TS). We read version 0.2.3 (April 2026) and ran it in Chromium, Firefox and WebKit.
