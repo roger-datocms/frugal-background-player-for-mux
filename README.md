@@ -95,12 +95,6 @@ A blurred placeholder under the poster. Children show until the poster has loade
 </smarter-background-video>
 ```
 
-A pause button. Moving content that starts by itself needs one ([WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html)):
-
-```html
-<button onclick="document.querySelector('smarter-background-video').pause()">Pause background video</button>
-```
-
 ## Sizing
 
 Size the element with CSS, like an image. It fills its box with `object-fit: cover`.
@@ -191,31 +185,22 @@ The state callback runs once with the current state when the component mounts, w
 ```jsx
 import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/react';
 
-const Hero = () => {
-  const [isPaused, setIsPaused] = useState(false);
-  return (
-    <section>
-      <SmarterBackgroundVideo playbackId="…" priority paused={isPaused} aspectRatio="16/9" onStateChange={({ state }) => console.log(state)}>
-        <h1>Headline over the video</h1>
-      </SmarterBackgroundVideo>
-      <button onClick={() => setIsPaused(!isPaused)}>Pause background video</button>
-    </section>
-  );
-};
+const Hero = () => (
+  <SmarterBackgroundVideo playbackId="…" priority aspectRatio="16/9">
+    <h1>Headline over the video</h1>
+  </SmarterBackgroundVideo>
+);
 ```
 
 **Vue and Nuxt.** No `isCustomElement` setting and no client plugin. A template ref exposes `element`.
 
 ```vue
 <script setup>
-import { ref } from 'vue';
 import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/vue';
-
-const isPaused = ref(false);
 </script>
 
 <template>
-  <SmarterBackgroundVideo playback-id="…" priority :paused="isPaused" aspect-ratio="16/9" @state-change="({ state }) => console.log(state)" />
+  <SmarterBackgroundVideo playback-id="…" priority aspect-ratio="16/9" />
 </template>
 ```
 
@@ -224,11 +209,9 @@ const isPaused = ref(false);
 ```svelte
 <script>
   import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/svelte';
-
-  let isPaused = $state(false);
 </script>
 
-<SmarterBackgroundVideo playbackId="…" priority paused={isPaused} aspectRatio="16/9" onstatechange={({ state }) => console.log(state)} />
+<SmarterBackgroundVideo playbackId="…" priority aspectRatio="16/9" />
 ```
 
 **Astro.** The component renders the tag on the server and adds the script that registers it. Astro components have no client callbacks: add listeners in a `<script>`, as for any tag.
@@ -268,7 +251,7 @@ useEffect(() => {
   return () => element.removeEventListener('statechange', onStateChange);
 }, []);
 
-return <smarter-background-video ref={hero} playback-id="YOUR_PLAYBACK_ID" paused={isPaused} />;
+return <smarter-background-video ref={hero} playback-id="YOUR_PLAYBACK_ID" />;
 ```
 
 - **TypeScript:** `SmarterBackgroundVideoElement` types the element. Call `defineSmarterBackgroundVideo('my-tag')` from `mux-smarter-background-video-player/element` to choose another tag name. The components always use the default tag.
