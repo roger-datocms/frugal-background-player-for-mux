@@ -279,15 +279,32 @@ States:
 
 ## Compared with Mux Background Video
 
-Mux has its own element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). We compared against its version 0.2.3. It aims for a small bundle; this element aims to deliver less video.
+Mux publishes its own background video element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). The two make different trade-offs. Mux's element ships its own HLS engine in about 4 kB, with no dependencies. This element loads hls.js, about 185 kB, to control what each video downloads.
 
-| | `@mux/mux-background-video` | `<background-player>` |
+**It can't play DatoCMS videos.** Mux Background Video plays only fMP4 segments, which Mux serves at its Basic and Premium levels. DatoCMS videos use Mux's Plus level, which streams MPEG-TS segments. Mux Background Video refuses them with `Unsupported segment format`.
+
+We read the source of version 0.2.3 (April 2026). We also ran it in Chromium 153, Firefox 155 and WebKit 26.6 on a Mac.
+
+| | `@mux/mux-background-video` 0.2.3 | `<background-player>` |
 |---|---|---|
-| Starts loading | At page load | When the element nears the viewport |
-| Plays | Always, on screen or not | Only while on screen and the tab is visible |
-| Buffers ahead | 15 s, always. It keeps playing after the visitor scrolls past, so it keeps downloading until it holds the whole loop | 10 s while playing. Off screen it pauses and stops once about 2 s are buffered |
-| Quality | One fixed rendition: the highest under `max-resolution`, else the stream's first | Picked from the element's size and the screen's pixel density, up to 1080p by default |
-| Poster | None; add your own `<img>` | Mux's first frame, by default |
-| Mux video quality levels | Basic and Premium only (fMP4 segments) | All, including Plus (MPEG-TS segments) |
-| Engine | Its own small HLS engine | hls.js, loaded when the first video nears the viewport |
-| Also has | Sound (`audio`), Mux Data | Clips, reduced motion and save data, a React, Vue, Svelte and Astro component each |
+| Comes as | A custom element and a React component | A custom element, and React, Vue, Svelte and Astro components |
+| Mux quality levels | Basic and Premium (fMP4 segments). It refuses Plus (MPEG-TS segments) | Basic, Plus and Premium |
+| Script, gzipped | About 4 kB, no dependencies | About 8 kB, plus hls.js (about 185 kB) when the first video nears the viewport |
+| Starts loading | When the page creates the element, on screen or not. With `preload="none"` or `"metadata"`, it waits for your script to call `play()` | When the element comes within two viewports. At once with `priority` |
+| Plays | It sets `autoplay`, and the browser decides. Chromium pauses it off screen. Firefox and WebKit play it off screen too | Only while half the element is on screen and the tab is visible |
+| Buffers ahead | 15 s, playing or paused. Where it plays off screen, it goes on to download the whole loop | 10 s while playing. Before that, the first segment. While paused, nothing more unless under 2 s remain |
+| Quality | One rendition for the whole visit: the highest within `max-resolution`, else the first in Mux's playlist. It doesn't follow the element's size or the connection | The smallest rendition that fills the element, at up to 2× pixel density and 1080p by default. A slow connection gets a lower one |
+| Poster | None built in. Its README shows how to add an `<img>` child | Mux's frame from the start of the video, by default |
+| Reduced motion, save data | Not handled | Shows only the poster, unless you opt out |
+| Clips | Add Mux's `asset_start_time` and `asset_end_time` to `src` | `clip-start` and `clip-end` |
+| Sound | Optional: `audio` loads the audio track | None |
+| Mux Data | Yes, once the page loads `mux-embed` | None |
+
+Both elements replay a fully buffered loop from memory, without downloading it again.
+
+On iPhones, version 0.2.3 hands the stream to Safari's own HLS player. Safari then picks the quality and the buffer, and `max-resolution` has no effect. This element runs hls.js there from iOS 17.1.
+
+Which to pick:
+
+- **Mux Background Video** fits a hero from your own Mux account, at Basic or Premium quality. It keeps the page's script small, and offers sound and Mux Data.
+- **`<background-player>`** fits DatoCMS videos, videos below the fold, and pages with several videos.
