@@ -41,13 +41,13 @@ import 'unofficial-smart-background-player-for-mux';
 
 ```html
 <!-- Hero, on screen at page load. `priority` creates the player at once and fetches the poster eagerly. -->
-<background-player playback-id="HERO_PLAYBACK_ID" priority></background-player>
+<background-player class="hero-video" playback-id="HERO_PLAYBACK_ID" priority></background-player>
 
 <!-- Below the fold, no `priority`: the player loads only as the video nears the viewport. -->
-<background-player playback-id="FEATURE_PLAYBACK_ID"></background-player>
+<background-player class="feature-video" playback-id="FEATURE_PLAYBACK_ID"></background-player>
 ```
 
-Size the element with CSS, like an image, or set `aspect-ratio`; either avoids a layout shift.
+Size the element with CSS, like an image, or set `aspect-ratio`; either avoids a layout shift. See [Styling](#styling).
 
 ## With DatoCMS
 
@@ -91,10 +91,10 @@ export const HomePage = ({ data }) => {
   return (
     <>
       {/* Hero, on screen at page load: `priority` loads it at once. */}
-      <ReactBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
+      <ReactBackgroundPlayer className="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
 
       {/* Below the fold: loads as it nears the viewport. */}
-      <ReactBackgroundPlayer playbackId={featureVideo.video.muxPlaybackId} />
+      <ReactBackgroundPlayer className="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
     </>
   );
 };
@@ -112,10 +112,10 @@ const { heroVideo, featureVideo } = data.homePage;
 
 <template>
   <!-- Hero, on screen at page load: `priority` loads it at once. -->
-  <VueBackgroundPlayer :playback-id="heroVideo.video.muxPlaybackId" priority />
+  <VueBackgroundPlayer class="hero-video" :playback-id="heroVideo.video.muxPlaybackId" priority />
 
   <!-- Below the fold: loads as it nears the viewport. -->
-  <VueBackgroundPlayer :playback-id="featureVideo.video.muxPlaybackId" />
+  <VueBackgroundPlayer class="feature-video" :playback-id="featureVideo.video.muxPlaybackId" />
 </template>
 ```
 
@@ -130,10 +130,10 @@ const { heroVideo, featureVideo } = data.homePage;
 </script>
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
-<SvelteBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
+<SvelteBackgroundPlayer class="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
 
 <!-- Below the fold: loads as it nears the viewport. -->
-<SvelteBackgroundPlayer playbackId={featureVideo.video.muxPlaybackId} />
+<SvelteBackgroundPlayer class="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
 ```
 
 ### Astro
@@ -146,11 +146,46 @@ const { heroVideo, featureVideo } = Astro.props.data.homePage;
 ---
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
-<AstroBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
+<AstroBackgroundPlayer class="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
 
 <!-- Below the fold: loads as it nears the viewport. -->
-<AstroBackgroundPlayer playbackId={featureVideo.video.muxPlaybackId} />
+<AstroBackgroundPlayer class="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
 ```
+
+## Styling
+
+Every component renders one `<background-player>` tag. Props it doesn't know (`className` or `class`, `style`, `id`, `aria-*`, `data-*`) go onto that tag, so you style it like any element. Inside, a shadow root holds the poster and the video:
+
+```
+<background-player class="hero-video">   ← your class, style and other props land here
+  #shadow-root
+    <slot>                               ← your children: a placeholder until the poster loads
+    <div class="sizer">                  ← gives the tag a height from `aspect-ratio` when your CSS gives none
+    <img part="poster">                  ← the poster; Mux's first frame by default
+    <video part="video">                 ← added as the video nears the viewport; fades in over the poster
+</background-player>
+```
+
+- **The tag** is `display: block`, `position: relative` and `overflow: hidden`. Give it a size with your CSS: a width and a height, an `aspect-ratio`, or `position: absolute; inset: 0` inside a sized parent.
+- **The poster, the video and your children** fill the tag with `position: absolute; inset: 0`. The poster and video paint above your children, so children work as a placeholder (a blurred thumbnail, for example). Put text that goes over the video next to the tag, not inside it.
+- **Inside the shadow root**, your CSS reaches only what the element exposes:
+
+```css
+.hero-video {
+  position: absolute;
+  inset: 0;
+  --background-video-object-fit: cover;        /* or contain */
+  --background-video-object-position: center;
+  --background-video-fade-duration: 0.3s;      /* poster to video */
+}
+.hero-video::part(poster),
+.hero-video::part(video) { filter: brightness(0.8); }
+.hero-video:state(playing) { outline: 2px solid lime; }
+```
+
+`:state()` matches the element's state: `idle`, `static`, `loading`, `paused`, `playing`, `blocked`, `ended` or `error`.
+
+In Svelte, a class passed to a component isn't scoped: style it with `:global(.hero-video)`.
 
 ## Parameters
 
