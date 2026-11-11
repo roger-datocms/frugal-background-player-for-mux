@@ -98,9 +98,9 @@ export const parseMargin = (value: string | null, fallback: string): string => {
 const isMarginLarger = (a: string, b: string): boolean =>
   a.slice(-1) !== b.slice(-1) || Number.parseFloat(a) > Number.parseFloat(b);
 
-/** Parses `16/9`, `16:9` or `1.78` into a ratio. */
+/** Parses a CSS `aspect-ratio` value (`16/9`, `16 / 9` or `1.78`) into a ratio. */
 export const parseAspectRatio = (value: string | null): Options['aspectRatio'] => {
-  const [width, height = '1'] = (value ?? '').split(/[/:]/).map((part) => part.trim());
+  const [width, height = '1'] = (value ?? '').split('/').map((part) => part.trim());
   const ratio = { width: Number(width), height: Number(height) };
   return ratio.width > 0 && ratio.height > 0 ? ratio : null;
 };

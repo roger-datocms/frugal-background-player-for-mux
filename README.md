@@ -192,11 +192,11 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `playback-id`<br>(required, or `src`) | String | No default<br>A public Mux playback ID, e.g. `'8kD4x01mQ6kZy7Fb2LxkbXo01bJ3P2Wv'` |
 | `src`<br>(required, or `playback-id`) | String | No default<br>Any HLS URL, e.g. `'https://example.com/video.m3u8'`<br>No clips or automatic poster |
 | `priority` | Boolean | Default: off. Loads near the viewport; the poster lazy-loads<br>`true`: loads at once, for videos on screen at page load |
-| `aspect-ratio` | String or number | Default: height from your CSS, or from the poster once loaded<br>e.g. `'16/9'`, `'16:9'` or `1.78`<br>Reserves the height before loading |
+| `aspect-ratio` | String | Default: height from your CSS, or from the poster once loaded<br>As in CSS `aspect-ratio`, e.g. `'16/9'`<br>Reserves the height before loading |
 | `poster` | String | Default: Mux's first frame of the video or clip<br>An image URL, e.g. `'/hero.jpg'` |
 | `no-poster` | Boolean | Default: off, shows the poster<br>`true`: no poster |
 | `clip-start`, `clip-end` | Number (seconds) | Default: the whole video<br>Seconds into the original video, e.g. `5` and `15` |
-| `paused` | Boolean | Default: off, plays while on screen<br>`true`: holds the current frame |
+| `paused` | Boolean | Default: off. The element plays on screen and pauses off screen by itself<br>`true`: holds the current frame, even on screen<br>For your own pause button. `play()` and `pause()` toggle it |
 | `no-loop` | Boolean | Default: off, loops<br>`true`: stops on the last frame |
 | `include-audio` | Boolean | Default: off, skips the separate audio track<br>`true`: downloads it on Basic and Premium videos<br>Plus videos (DatoCMS) carry audio in the video segments either way |
 | `reduced-motion` | String | Default: plays for every visitor<br>`'poster'`: poster only, no video, for visitors who prefer reduced motion |

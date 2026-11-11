@@ -21,8 +21,8 @@ export type BackgroundPlayerProps = {
   /** Like `mountMargin`. Leave it out to keep players loaded. */
   unloadMargin?: string | number;
   playThreshold?: number;
-  /** `'16/9'`, `'16:9'` or `1.78`. */
-  aspectRatio?: string | number;
+  /** As in CSS `aspect-ratio`: `'16/9'` or `'1.78'`. */
+  aspectRatio?: string;
   /** A poster URL. Leave it out for Mux's automatic poster. */
   poster?: string;
   /** Show no poster at all. */

@@ -202,7 +202,8 @@ describe('options', () => {
 
   it('parses aspect ratios', () => {
     expect(parseAspectRatio('16/9')).toEqual({ width: 16, height: 9 });
-    expect(parseAspectRatio('16 : 9')).toEqual({ width: 16, height: 9 });
+    expect(parseAspectRatio('16 / 9')).toEqual({ width: 16, height: 9 });
+    expect(parseAspectRatio('16:9')).toBeNull();
     expect(parseAspectRatio('1.5')).toEqual({ width: 1.5, height: 1 });
     expect(parseAspectRatio('wide')).toBeNull();
     expect(parseAspectRatio('16/0')).toBeNull();

@@ -28,7 +28,7 @@ export const VueBackgroundPlayer = defineComponent({
     mountMargin: stringOrNumber,
     unloadMargin: stringOrNumber,
     playThreshold: Number,
-    aspectRatio: stringOrNumber,
+    aspectRatio: String,
     poster: String,
     noPoster: Boolean,
     paused: Boolean,
