@@ -154,8 +154,9 @@ export const readOptions = (get: (name: string) => string | null): Options => {
     poster: get('poster')?.trim() || null,
     isPosterHidden: has('no-poster'),
     aspectRatio: parseAspectRatio(get('aspect-ratio')),
-    reducedMotion: get('reduced-motion') === 'play' ? 'play' : 'poster',
-    saveData: get('save-data') === 'play' ? 'play' : 'poster',
+    // Customers want background videos to play for everyone, so honouring these preferences is opt-in.
+    reducedMotion: get('reduced-motion') === 'poster' ? 'poster' : 'play',
+    saveData: get('save-data') === 'poster' ? 'poster' : 'play',
     isDebug: has('debug'),
   };
 };

@@ -17,7 +17,7 @@ import { STYLES } from './styles.js';
 /**
  * What the element is doing:
  * - `idle`: no player exists (far from the viewport, or no source)
- * - `static`: the visitor prefers reduced motion or saving data, so only the poster shows
+ * - `static`: the visitor prefers reduced motion or saving data and the page opted in, so only the poster shows
  * - `loading`: a player exists and is fetching its first frame, or is about to play
  * - `paused`: the first frame is ready; waiting to be visible, or paused by the page
  * - `playing`

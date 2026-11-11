@@ -141,8 +141,8 @@ describe('options', () => {
       maxTier: 1080,
       isLooping: true,
       isPausedByUser: false,
-      reducedMotion: 'poster',
-      saveData: 'poster',
+      reducedMotion: 'play',
+      saveData: 'play',
     });
     expect(readOptions(attributes({})).source).toBeNull();
     expect(readOptions(attributes({ src: ' /a.m3u8 ' })).source).toEqual({ kind: 'url', url: '/a.m3u8' });
