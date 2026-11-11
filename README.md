@@ -261,5 +261,3 @@ Mux has its own element, [`@mux/mux-background-video`](https://github.com/muxinc
 | Mux video quality levels | Basic and Premium only (fMP4 segments) | All, including Plus (MPEG-TS segments) |
 | Engine | Its own small HLS engine | hls.js, loaded when the first video nears the viewport |
 | Also has | Sound (`audio`), Mux Data | Clips, reduced motion and save data, a React, Vue, Svelte and Astro component each |
-
-We have not measured it in the side-by-side demo.
