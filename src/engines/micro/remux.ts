@@ -26,7 +26,7 @@ export type Remuxed = {
   parameterSets: ParameterSets;
 };
 
-type Sample = { dts: number; pts: number; units: Uint8Array[]; size: number; isKey: boolean; auds: number };
+type Sample = { dts: number; pts: number; units: Uint8Array[]; size: number; isKey: boolean };
 
 /** A 33-bit PES timestamp at `at`. */
 const readTimestamp = (bytes: Uint8Array, at: number): number =>
@@ -101,13 +101,13 @@ const nalUnits = (stream: Uint8Array): { unit: Uint8Array; offset: number }[] =>
 };
 
 /**
- * Collects the segment's frames. Mux's PES packets don't line up with frames: one often starts with the tail of the
- * previous frame's slice. So the whole elementary stream is split into NAL units, and each unit belongs to the PES
- * its start code lies in. A PES without a timestamp continues the previous one.
+ * Collects the segment's frames with their timestamps. Mux's PES packets don't line up with frames: one often starts
+ * with the tail of the previous frame, and a frame's first bytes can sit at the end of the previous packet. So the
+ * elementary stream is cut into frames at its access unit delimiters, and the n-th frame takes the n-th timestamp.
+ * Streams without delimiters fall back to cutting where each timestamped packet starts.
  */
 const collectSamples = (pesPackets: readonly Uint8Array[]): { samples: Sample[]; sps: Uint8Array | null; pps: Uint8Array[] } => {
-  const samples: Sample[] = [];
-  const starts: number[] = [];
+  const stamps: { pts: number; dts: number; offset: number }[] = [];
   const payloads: Uint8Array[] = [];
   let length = 0;
   for (const pes of pesPackets) {
@@ -116,32 +116,49 @@ const collectSamples = (pesPackets: readonly Uint8Array[]): { samples: Sample[];
     const flags = pes[7]!;
     if (flags & 0x80) {
       const pts = readTimestamp(pes, 9);
-      samples.push({ pts, dts: flags & 0x40 ? readTimestamp(pes, 14) : pts, units: [], size: 0, isKey: false, auds: 0 });
-      starts.push(length);
+      stamps.push({ pts, dts: flags & 0x40 ? readTimestamp(pes, 14) : pts, offset: length });
     }
     payloads.push(pes.subarray(payloadStart));
     length += pes.length - payloadStart;
   }
+  const units = nalUnits(concat(payloads));
+  const hasDelimiters = units.some(({ unit }) => (unit[0]! & 0x1f) === 9);
+  // Each frame is a list of NAL units; a new frame starts at a delimiter, or at the next timestamped packet.
+  const frames: Uint8Array[][] = [];
+  let nextStamp = 0;
+  for (const { unit, offset } of units) {
+    const type = unit[0]! & 0x1f;
+    let isNewFrame = false;
+    if (hasDelimiters) isNewFrame = type === 9 || !frames.length;
+    else {
+      while (nextStamp < stamps.length && offset >= stamps[nextStamp]!.offset) {
+        nextStamp += 1;
+        isNewFrame = true;
+      }
+      isNewFrame ||= !frames.length;
+    }
+    if (isNewFrame) frames.push([]);
+    frames[frames.length - 1]!.push(unit);
+  }
+  if (frames.length !== stamps.length) throw new UnsupportedStreamError(`${frames.length} frames but ${stamps.length} timestamps`);
   let sps: Uint8Array | null = null;
   const pps: Uint8Array[] = [];
-  let owner = -1;
-  for (const { unit, offset } of nalUnits(concat(payloads))) {
-    while (owner + 1 < starts.length && offset >= starts[owner + 1]!) owner += 1;
-    const type = unit[0]! & 0x1f;
-    if (type === 7) sps ??= unit;
-    else if (type === 8) {
-      if (!pps.some((known) => known.length === unit.length && known.every((byte, index) => byte === unit[index]))) pps.push(unit);
+  const samples = frames.map((frame, index): Sample => {
+    const sample: Sample = { pts: stamps[index]!.pts, dts: stamps[index]!.dts, units: [], size: 0, isKey: false };
+    for (const unit of frame) {
+      const type = unit[0]! & 0x1f;
+      if (type === 7) sps ??= unit;
+      else if (type === 8 && !pps.some((known) => known.length === unit.length && known.every((byte, at) => byte === unit[at]))) pps.push(unit);
+      // Parameter sets live in the init segment ('avc1'); delimiters and filler data carry nothing.
+      if (type === 7 || type === 8 || type === 9 || type === 12) continue;
+      if (type === 5) sample.isKey = true;
+      sample.units.push(new Uint8Array(u32(unit.length)), unit);
+      sample.size += 4 + unit.length;
     }
-    const sample = samples[owner];
-    if (!sample) continue;
-    if (type === 9) sample.auds += 1;
-    // Parameter sets live in the init segment ('avc1'); access unit delimiters and filler data carry nothing.
-    if (type === 7 || type === 8 || type === 9 || type === 12) continue;
-    if (type === 5) sample.isKey = true;
-    sample.units.push(new Uint8Array(u32(unit.length)), unit);
-    sample.size += 4 + unit.length;
-  }
-  return { samples: samples.filter((sample) => sample.size > 0), sps, pps };
+    return sample;
+  });
+  if (samples.some((sample) => !sample.size)) throw new UnsupportedStreamError('frame without picture data');
+  return { samples, sps, pps };
 };
 
 const MATRIX = [...u32(0x10000), ...zeros(12), ...u32(0x10000), ...zeros(12), ...u32(0x40000000)];
@@ -189,47 +206,58 @@ const mediaSegment = (samples: readonly Sample[], durations: readonly number[], 
   return concat([box('moof', mfhd, box('traf', tfhd, tfdt, trun)), box('mdat', ...samples.flatMap((sample) => sample.units))]);
 };
 
-/** Frame durations from decode times; the last one from where the segment ends. */
-const sampleDurations = (samples: readonly Sample[], endDts: number): number[] => {
+/**
+ * Frame durations from decode times. The next segment's first frame is unknown here, so the last frame gets the
+ * shortest duration seen: at 23.976 fps durations alternate between 3753 and 3754 ticks, and a one-tick gap before
+ * the next segment is harmless where a one-tick overlap can make a browser drop a frame.
+ */
+const sampleDurations = (samples: readonly Sample[]): number[] => {
   const gaps = samples.slice(1).map((sample, index) => sample.dts - samples[index]!.dts);
   if (gaps.some((gap) => gap <= 0)) throw new UnsupportedStreamError('decode timestamps out of order');
-  const typical = [...gaps].sort((a, b) => a - b)[gaps.length >> 1] ?? 3754;
-  const last = Math.round(endDts - samples[samples.length - 1]!.dts);
-  return [...gaps, last > 0 && last < typical * 3 ? last : typical];
+  return [...gaps, gaps.length ? Math.min(...gaps) : 3753];
 };
 
 /**
- * Remuxes one MPEG-TS segment.
+ * Where the encoder's 90 kHz clock sits on the video's timeline, shared by every segment and rendition of a stream.
+ * `originPts` presents at time 0. `decodeShift` keeps decode times non-negative despite B-frame reordering.
+ */
+export type Timeline = { originPts: number; decodeShift: number };
+
+/**
+ * Remuxes one MPEG-TS segment. Segments follow the encoder's own clock, so consecutive segments and renditions join
+ * without gaps or overlaps, whatever durations the playlist rounds to.
  *
  * @param ts - The segment's bytes
- * @param segment - Where the segment sits on the playlist's timeline, in seconds; the first frame lands at `start`
+ * @param segment - Where the playlist puts the segment, in seconds; used only to start the timeline
  * @param size - The rendition's size from the playlist, for the track header
  * @param sequence - Fragment sequence number
  * @param previous - Parameter sets of this rendition's previous segment, for segments that don't repeat them
+ * @param timeline - The stream's timeline from its first remuxed segment; null for that first segment
  */
 export const remuxSegment = (
   ts: Uint8Array,
-  segment: { start: number; duration: number },
+  segment: { start: number },
   size: { width: number; height: number },
   sequence: number,
   previous: ParameterSets | null,
-): Remuxed => {
+  timeline: Timeline | null,
+): Remuxed & { timeline: Timeline } => {
   const { samples, sps, pps } = collectSamples(videoPesPackets(ts));
   const first = samples[0];
   if (!first) throw new UnsupportedStreamError('segment without video frames');
   if (!first.isKey) throw new UnsupportedStreamError('segment does not start with a keyframe');
-  if (samples.some((sample) => sample.auds > 1)) throw new UnsupportedStreamError('several frames in one PES packet');
   const parameterSets = sps && pps.length ? { sps, pps } : previous;
   if (!parameterSets) throw new UnsupportedStreamError('no SPS/PPS');
   if (!size.width || !size.height) throw new UnsupportedStreamError('rendition size unknown');
   const firstPts = Math.min(...samples.map((sample) => sample.pts));
-  const durations = sampleDurations(samples, first.dts + segment.duration * TIMESCALE);
-  const { sps: activeSps } = parameterSets;
+  const resolved = timeline ?? { originPts: firstPts - Math.round(segment.start * TIMESCALE), decodeShift: Math.max(0, firstPts - first.dts) };
+  const baseDecodeTime = first.dts - resolved.originPts + resolved.decodeShift;
+  if (baseDecodeTime < 0 || baseDecodeTime > 2 ** 33) throw new UnsupportedStreamError('timestamps outside the timeline');
   return {
     init: initSegment(parameterSets, size.width, size.height),
-    // The earliest presented frame lands exactly on the segment's start, whatever timestamps the encoder used.
-    media: mediaSegment(samples, durations, sequence, Math.round(segment.start * TIMESCALE), firstPts - first.dts),
-    codec: `avc1.${[...activeSps.subarray(1, 4)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`,
+    media: mediaSegment(samples, sampleDurations(samples), sequence, baseDecodeTime, resolved.decodeShift),
+    codec: `avc1.${[...parameterSets.sps.subarray(1, 4)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`,
     parameterSets,
+    timeline: resolved,
   };
 };

@@ -15,7 +15,7 @@ import {
 import type { Engine, EngineEvents, EngineOptions } from '../types.js';
 import { readBaseDecodeTime, readTimescale } from './mp4.js';
 import { parseMediaPlaylist, parseMultivariant, UnsupportedStreamError, type MediaPlaylist, type Variant } from './playlist.js';
-import { remuxSegment, type ParameterSets } from './remux.js';
+import { remuxSegment, type ParameterSets, type Timeline } from './remux.js';
 
 /**
  * The micro engine: a few kilobytes that play Mux's video-on-demand HLS without hls.js. It fetches the playlist,
@@ -105,6 +105,9 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   const playlists = new Map<number, Promise<MediaPlaylist>>();
   const initSegments = new Map<number, Promise<Uint8Array>>();
   const parameterSets = new Map<number, ParameterSets>();
+  /** The stream's clock, from the first segment: every later segment and rendition joins it without gaps. */
+  let timeline: Timeline | null = null;
+  let fmp4Offset: number | null = null;
 
   // What the SourceBuffer holds.
   const mediaSource = new MediaSourceType();
@@ -266,14 +269,22 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     if (playlist.initUri) {
       const init = await initFor(level, playlist.initUri);
       await prepareBuffer(fmp4Type(variant), level, init);
-      // Map the segment onto the playlist's timeline, whatever decode times the packager wrote.
-      const timescale = readTimescale(init);
-      const decodeTime = readBaseDecodeTime(data);
-      if (timescale && decodeTime !== null) sourceBuffer!.timestampOffset = segment.start - decodeTime / timescale;
+      // One offset for the whole stream, from the first segment: the packager's clock stays continuous across
+      // segments and renditions, where the playlist's rounded durations would leave gaps.
+      if (fmp4Offset === null) {
+        const timescale = readTimescale(init);
+        const decodeTime = readBaseDecodeTime(data);
+        fmp4Offset = timescale && decodeTime !== null ? segment.start - decodeTime / timescale : 0;
+      }
+      if (sourceBuffer!.timestampOffset !== fmp4Offset) {
+        if (sourceBuffer!.updating) await once(sourceBuffer!, 'updateend');
+        sourceBuffer!.timestampOffset = fmp4Offset;
+      }
       await append(data);
     } else {
-      const remuxed = remuxSegment(data, segment, variant, (sequence += 1), parameterSets.get(level) ?? null);
+      const remuxed = remuxSegment(data, segment, variant, (sequence += 1), parameterSets.get(level) ?? null, timeline);
       parameterSets.set(level, remuxed.parameterSets);
+      timeline = remuxed.timeline;
       await prepareBuffer(`video/mp4; codecs="${remuxed.codec}"`, level, remuxed.init);
       await append(remuxed.media);
     }
@@ -420,12 +431,31 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
         return;
       }
     }
-    if (isLoaderStopped) {
+    // Forget only the segments the browser really evicted. WebKit also stalls for a moment at the loop wrap, with
+    // the playhead at the end and the whole loop still buffered; that must not cost a single download.
+    const evicted = forgetEvicted();
+    if (evicted && isLoaderStopped) {
       isLoaderStopped = false;
-      appended.clear();
-      events.log('part of the loop is no longer buffered, loader restarted');
+      events.log(`${evicted} segment(s) of the loop are no longer buffered, loader restarted`);
     }
-    void pump();
+    if (evicted) void pump();
+  };
+
+  /** Drops segments from `appended` whose middle is no longer buffered. Returns how many it dropped. */
+  const forgetEvicted = (): number => {
+    const { buffered } = video;
+    let count = 0;
+    for (const index of [...appended]) {
+      const segment = currentPlaylist?.segments[index];
+      if (!segment) continue;
+      const middle = segment.start + segment.duration / 2;
+      const isBuffered = Array.from({ length: buffered.length }, (_, range) => range).some((range) => buffered.start(range) <= middle && buffered.end(range) >= middle);
+      if (!isBuffered) {
+        appended.delete(index);
+        count += 1;
+      }
+    }
+    return count;
   };
 
   const onTimeUpdate = (): void => void pump();

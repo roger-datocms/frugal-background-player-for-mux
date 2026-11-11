@@ -1,12 +1,14 @@
 // Static server for the tests and the demo. Serves the repository root.
 //   /slow/<kbps>/<path>   the same file, throttled to that many kilobits per second
 //   /missing/...          always 404
-// Responses are never cached, so every re-request of a segment is visible to the tests.
+// Responses are never cached, so every re-request of a segment is visible to the tests. JavaScript is gzipped, as
+// production hosts serve it, so script sizes and timings measured here hold elsewhere.
 import { spawn } from 'node:child_process';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 4173);
@@ -74,6 +76,11 @@ createServer((request, response) => {
     const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
     response.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}`, 'Content-Length': end - start + 1 });
     createReadStream(file, { start, end }).pipe(response);
+    return;
+  }
+  if (!slow && /\.m?js$/.test(file) && /\bgzip\b/.test(request.headers['accept-encoding'] ?? '')) {
+    const body = gzipSync(readFileSync(file));
+    response.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': body.length, Vary: 'Accept-Encoding' }).end(body);
     return;
   }
   response.writeHead(200, { ...headers, 'Content-Length': size });
