@@ -144,8 +144,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   if (!options.isAudioIncluded) Object.assign(config, { audioStreamController: undefined, audioTrackController: undefined });
   const knownBandwidth = getBandwidthEstimate();
   if (knownBandwidth !== null) config.abrEwmaDefaultEstimate = knownBandwidth;
-  // Not in hls.js before 1.7, where loops are never repaired and the option is ignored.
-  if (isChromium()) (config as Partial<HlsConfig> & { loopBackBufferFlush?: boolean }).loopBackBufferFlush = false;
+  if (isChromium()) config.loopBackBufferFlush = false;
   const hls = new HlsClass(config);
 
   let isManifestReady = false;

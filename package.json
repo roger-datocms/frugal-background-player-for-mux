@@ -70,7 +70,7 @@
     "demo-safari": "npm run build && node scripts/demo-safari.mjs"
   },
   "dependencies": {
-    "hls.js": "^1.5.0"
+    "hls.js": "~1.7.0"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
