@@ -40,7 +40,7 @@ const ALL_STATES: readonly PlayerState[] = ['idle', 'static', 'loading', 'paused
 /** Attributes that rebuild the viewport observers. */
 const OBSERVER_ATTRIBUTES = ['mount-margin', 'unload-margin', 'play-threshold'];
 /** Attributes baked into a running player; changing one restarts it. */
-const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload'];
+const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio'];
 /** Visibility is re-evaluated at each of these shares, so any `play-threshold` is noticed within 5%. */
 const VISIBILITY_STEPS = Array.from({ length: 21 }, (_, index) => index / 20);
 /** After a failure, the element tries again by itself after these delays, then waits for the page or the visitor. */
@@ -330,6 +330,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       isUrgent: () => isVisible || (options.isPriority && !hasObserved),
       maxLoopMegabytes: options.maxLoopMegabytes,
       isLooping: options.isLooping,
+      isAudioIncluded: options.isAudioIncluded,
       isNativeForced,
     };
     const events: EngineEvents = {

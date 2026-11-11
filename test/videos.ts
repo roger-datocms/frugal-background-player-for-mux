@@ -14,3 +14,9 @@ export const VIDEOS = {
   /** 20 s, 480×270 to 3840×2160 (upscaled from a 1080p copy). */
   fourK: 'SkN6dqiY28MhRe13hsbW702UBswrCtb00b',
 } as const;
+
+/**
+ * Mux's own public test asset (from muxinc/mux-background-video's tests), not in our project: 25.5 s of fMP4 with the
+ * audio in a separate rendition. DatoCMS videos are MPEG-TS with muxed audio, so none of ours has that shape.
+ */
+export const SEPARATE_AUDIO_VIDEO = 'crDG1Lz1004PuNKSqiw02PFumJlY7nx500v5M02RXdD36hg';

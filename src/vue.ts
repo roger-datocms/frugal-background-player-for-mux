@@ -33,6 +33,7 @@ export const VueBackgroundPlayer = defineComponent({
     noPoster: Boolean,
     paused: Boolean,
     noLoop: Boolean,
+    includeAudio: Boolean,
     reducedMotion: String as PropType<'poster' | 'play'>,
     saveData: String as PropType<'poster' | 'play'>,
     maxLoopMemory: Number,

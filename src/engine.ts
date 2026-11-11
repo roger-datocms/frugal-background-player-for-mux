@@ -50,6 +50,8 @@ export type EngineOptions = {
   isUrgent: () => boolean;
   maxLoopMegabytes: number;
   isLooping: boolean;
+  /** Download a separate audio track. Off, hls.js loads video only; the video is muted anyway. */
+  isAudioIncluded: boolean;
   /** Skip hls.js and let the browser play HLS itself. */
   isNativeForced: boolean;
 };
@@ -137,6 +139,9 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     // Never spend a segment on measuring bandwidth: the estimate comes for free from earlier players or the browser.
     testBandwidth: false,
   };
+  // Without these controllers, hls.js ignores alternate audio renditions (fMP4 streams) and buffers video only.
+  // Muxed audio inside MPEG-TS segments still downloads: it can't be separated.
+  if (!options.isAudioIncluded) Object.assign(config, { audioStreamController: undefined, audioTrackController: undefined });
   const knownBandwidth = getBandwidthEstimate();
   if (knownBandwidth !== null) config.abrEwmaDefaultEstimate = knownBandwidth;
   // Not in hls.js before 1.7, where loops are never repaired and the option is ignored.

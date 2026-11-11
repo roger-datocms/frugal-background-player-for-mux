@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { VIDEOS } from '../videos';
+import { SEPARATE_AUDIO_VIDEO, VIDEOS } from '../videos';
 import { addVideo, openPage, snapshot, trackRequests, waitForState, waitForTime } from './helpers';
 
 // These run against real Mux streams, so they need the network: tagged `@mux` and run with `npm run test:mux`, apart
@@ -100,5 +100,34 @@ test.describe('@mux', () => {
     const id = await addVideo(page, { 'playback-id': 'thisPlaybackIdDoesNotExist0000000000' });
     await waitForState(page, id, 'error', 60_000);
     expect((await snapshot(page, id)).events.some((event) => event.startsWith('error: '))).toBe(true);
+  });
+
+  /** URL paths of the separate audio renditions the master playlist lists. */
+  const audioPlaylistPaths = async (page: Page): Promise<string[]> => {
+    const master = await (await page.request.get(`https://stream.mux.com/${SEPARATE_AUDIO_VIDEO}.m3u8`)).text();
+    return [...master.matchAll(/TYPE=AUDIO[^\n]*URI="([^"]+)"/g)].map((match) => new URL(match[1]!).pathname);
+  };
+
+  test('skips a separate audio track by default, and still loops', async ({ page }) => {
+    test.setTimeout(90_000);
+    const requests = trackRequests(page);
+    const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
+    await waitForState(page, id, 'playing', 30_000);
+    await waitForTime(page, id, 24, 45_000);
+    // Past the 25.5 s end, playback wraps to the start instead of stalling on a missing audio buffer.
+    await expect.poll(async () => (await snapshot(page, id)).currentTime, { timeout: 15_000 }).toBeLessThan(10);
+    expect((await snapshot(page, id)).state).toBe('playing');
+    const audioPaths = await audioPlaylistPaths(page);
+    expect(audioPaths.length).toBeGreaterThan(0);
+    expect(requests.some((url) => audioPaths.includes(new URL(url).pathname))).toBe(false);
+  });
+
+  test('downloads the separate audio track with include-audio', async ({ page }) => {
+    const requests = trackRequests(page);
+    const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO, 'include-audio': true }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
+    await waitForState(page, id, 'playing', 30_000);
+    await waitForTime(page, id, 3);
+    const audioPaths = await audioPlaylistPaths(page);
+    expect(requests.some((url) => audioPaths.includes(new URL(url).pathname))).toBe(true);
   });
 });

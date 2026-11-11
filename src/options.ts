@@ -23,6 +23,8 @@ export type Options = {
   /** Loops estimated above this many megabytes are not kept whole in memory. */
   maxLoopMegabytes: number;
   isLooping: boolean;
+  /** Download a separate audio track (fMP4 streams). The video stays muted either way. */
+  isAudioIncluded: boolean;
   isPausedByUser: boolean;
   /** Custom poster URL, or null for the automatic one. */
   poster: string | null;
@@ -59,6 +61,7 @@ export const OBSERVED_ATTRIBUTES = [
   'buffer',
   'max-loop-memory',
   'no-loop',
+  'include-audio',
   'paused',
   'poster',
   'no-poster',
@@ -146,6 +149,7 @@ export const readOptions = (get: (name: string) => string | null): Options => {
     maxTier: parseTier(get('max-resolution')) ?? DEFAULTS.maxTier,
     maxLoopMegabytes: numberOr(get('max-loop-memory'), DEFAULTS.maxLoopMegabytes),
     isLooping: !has('no-loop'),
+    isAudioIncluded: has('include-audio'),
     isPausedByUser: has('paused'),
     poster: get('poster')?.trim() || null,
     isPosterHidden: has('no-poster'),

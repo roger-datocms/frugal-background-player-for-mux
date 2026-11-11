@@ -29,6 +29,7 @@ export type BackgroundPlayerProps = {
   noPoster?: boolean;
   paused?: boolean;
   noLoop?: boolean;
+  includeAudio?: boolean;
   reducedMotion?: 'poster' | 'play';
   saveData?: 'poster' | 'play';
   maxLoopMemory?: number;
@@ -60,6 +61,7 @@ export const PROP_ATTRIBUTES = {
   noPoster: 'no-poster',
   paused: 'paused',
   noLoop: 'no-loop',
+  includeAudio: 'include-audio',
   reducedMotion: 'reduced-motion',
   saveData: 'save-data',
   maxLoopMemory: 'max-loop-memory',

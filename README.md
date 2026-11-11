@@ -53,6 +53,8 @@ import 'unofficial-smart-background-player-for-mux';
 <background-player class="feature-video" playback-id="FEATURE_PLAYBACK_ID"></background-player>
 ```
 
+In plain HTML, write the closing `</background-player>` tag. HTML has no self-closing custom elements: it would read `<background-player />` as an open tag and nest everything after it inside. The framework components below self-close as usual.
+
 Size the element with CSS, like an image, or set `aspect-ratio`; either avoids a layout shift. See [Styling](#styling).
 
 ## With DatoCMS
@@ -197,51 +199,54 @@ In Svelte, a class passed to a component isn't scoped: style it with `:global(.h
 
 Set options as attributes on the tag, or as props on a component. Props use camelCase: `playback-id` becomes `playbackId`. Each row lists the attribute, then the prop when its name differs. Vue templates accept both forms.
 
+**Only `playback-id` is required.** Use `src` instead for a non-Mux HLS URL. Every other option is optional: the "If left out" column says what you get without it.
+
 - **Tag:** every value is a string, as in `buffer="6"`. A boolean attribute is on when present. The element also reads the value `false` as off: `paused="false"`.
 - **Component:** pass real numbers and booleans, as in `buffer={6}` or `priority={isHero}`. `false` leaves the attribute off.
-- **Defaults:** to keep a default or turn an option off, leave it out. There is no `none` value for "off".
+- **Optional options:** to keep the default or turn one off, leave it out. There is no `none` value for "off".
 
 ### Basics
 
-| Attribute<br>Prop | Value | Default | Effect |
+| Attribute<br>Prop | Value | If left out | Effect |
 |---|---|---|---|
-| `playback-id`<br>`playbackId` | string | — | The video's Mux playback ID. It must be a public one. |
-| `priority` | boolean | off | Marks a video that is on screen at page load, such as a hero. The element creates the player at once and fetches the poster eagerly. Without it, the player waits until the element nears the viewport, and the browser lazy-loads the poster. |
-| `aspect-ratio`<br>`aspectRatio` | `16/9`, `16:9` or `1.78` | — | Reserves the element's height before anything loads, which prevents a layout shift. It applies only when your CSS gives the element no height. With neither, the element gets its height only once the poster or video loads. |
-| `poster` | URL | automatic | The image that shows until the video's first frame is ready. Leave it out, and Mux serves the frame the video or clip starts on. |
-| `no-poster`<br>`noPoster` | boolean | off | Shows no poster: your children, or nothing, until the first frame. |
-| `clip-start`, `clip-end`<br>`clipStart`, `clipEnd` | seconds | whole video | Plays only part of the video, through [Mux instant clipping](https://www.mux.com/docs/guides/create-clips-from-your-videos). Count the seconds from the start of the original video. Set one or both. |
+| `playback-id`<br>`playbackId` | string | **Required**, unless you set `src` | The video's Mux playback ID. It must be a public one. |
+| `priority` | boolean | The player waits until the element nears the viewport, and the poster lazy-loads | Marks a video that is on screen at page load, such as a hero. The element creates the player at once and fetches the poster eagerly. |
+| `aspect-ratio`<br>`aspectRatio` | `16/9`, `16:9` or `1.78` | The element takes its height from the poster or video once they load, unless your CSS sizes it | Reserves the element's height before anything loads, which prevents a layout shift. It applies only when your CSS gives the element no height. |
+| `poster` | URL | Mux's frame from the start of the video or clip | The image that shows until the video's first frame is ready. |
+| `no-poster`<br>`noPoster` | boolean | The poster shows | Shows no poster: your children, or nothing, until the first frame. |
+| `clip-start`, `clip-end`<br>`clipStart`, `clipEnd` | seconds | The whole video loops | Plays only part of the video, through [Mux instant clipping](https://www.mux.com/docs/guides/create-clips-from-your-videos). Count the seconds from the start of the original video. Set one or both. |
 
 ### Playback
 
-| Attribute<br>Prop | Value | Default | Effect |
+| Attribute<br>Prop | Value | If left out | Effect |
 |---|---|---|---|
-| `paused` | boolean | off | Holds the video on its current frame. The element's `play()` and `pause()` methods remove and set it. |
-| `no-loop`<br>`noLoop` | boolean | off | Plays the video once, then stays on its last frame. |
-| `reduced-motion`<br>`reducedMotion` | `poster` or `play` | `poster` | Applies when the visitor's system asks for reduced motion. `poster` shows only the poster and downloads no video. `play` plays the video anyway. |
-| `save-data`<br>`saveData` | `poster` or `play` | `poster` | The same choice, for a visitor whose browser asks sites to save data. |
+| `paused` | boolean | The video plays while on screen | Holds the video on its current frame. The element's `play()` and `pause()` methods remove and set it. |
+| `no-loop`<br>`noLoop` | boolean | The video loops | Plays the video once, then stays on its last frame. |
+| `reduced-motion`<br>`reducedMotion` | `play` | Visitors who ask for reduced motion see only the poster, and download no video | `play` plays the video for them anyway. |
+| `save-data`<br>`saveData` | `play` | Visitors whose browser asks to save data see only the poster, and download no video | `play` plays the video for them anyway. |
+| `include-audio`<br>`includeAudio` | boolean | No separate audio track downloads | Downloads the separate audio track of Basic and Premium (fMP4) videos. The video stays muted, so this only costs bandwidth. Plus videos, such as DatoCMS's, carry audio inside the video segments either way. |
 
 ### Tuning
 
 The defaults suit most pages.
 
-| Attribute<br>Prop | Value | Default | Effect |
+| Attribute<br>Prop | Value | If left out | Effect |
 |---|---|---|---|
 | `max-resolution`<br>`maxResolution` | `270p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p` or `2160p` | `1080p` | Caps the quality. Under the cap, the element never loads a rendition larger than its box needs. `2160p` is Mux's highest, so it lifts the cap. Seconds above 1080p bill three times. |
-| `preload` | `segment` or `none` | `segment` | What a player downloads while it is near the viewport but not yet playing. `segment` fetches the first segment, so playback starts without a wait. `none` fetches only the playlist. |
+| `preload` | `none` | The first segment preloads near the viewport, so playback starts without a wait | `none` fetches only the playlist until the video is visible. |
 | `buffer` | seconds, `1` or more | `10` | How far ahead of the playhead the player downloads while playing. It fetches whole segments, so the real amount runs slightly higher. |
-| `mount-margin`<br>`mountMargin` | `200%`, `2` or `800px` | `200%` | How near the viewport the element must be before it creates a player. `200%` and `2` both mean two viewports away. A bare number counts viewports, so pixels need `px`. |
-| `unload-margin`<br>`unloadMargin` | as `mount-margin` | off: players stay | Destroys the player when the element is this far from the viewport. That frees memory on pages with dozens of videos, but a returning player downloads its video again. The element raises a value at or below `mount-margin` to one viewport (or `1000px`) past it. |
-| `play-threshold`<br>`playThreshold` | `0.01` to `1` | `0.5` | The share of the element that must be on screen for it to play: `0.5` is half. An element also plays once it covers that share of the viewport, so a hero taller than the screen still plays. |
+| `mount-margin`<br>`mountMargin` | `200%`, `2` or `800px` | `200%`: two viewports away | How near the viewport the element must be before it creates a player. A bare number counts viewports, so pixels need `px`. |
+| `unload-margin`<br>`unloadMargin` | as `mount-margin` | Players stay loaded once created | Destroys the player when the element is this far from the viewport. That frees memory on pages with dozens of videos, but a returning player downloads its video again. The element raises a value at or below `mount-margin` to one viewport (or `1000px`) past it. |
+| `play-threshold`<br>`playThreshold` | `0.01` to `1` | `0.5`: half the element on screen | The share of the element that must be on screen for it to play. An element also plays once it covers that share of the viewport, so a hero taller than the screen still plays. |
 | `max-loop-memory`<br>`maxLoopMemory` | megabytes | `64` | The player keeps a whole loop in memory, so it downloads the loop only once. It doesn't keep a loop it estimates above this size; that loop downloads again on every pass. |
 
 ### Other sources and debugging
 
-| Attribute<br>Prop | Value | Default | Effect |
+| Attribute<br>Prop | Value | If left out | Effect |
 |---|---|---|---|
-| `src` | URL | — | An HLS playlist URL (`.m3u8`), instead of `playback-id`. Clips, the automatic poster and `custom-domain` need `playback-id`, so set `poster` yourself. |
+| `src` | URL | The element uses `playback-id` | An HLS playlist URL (`.m3u8`), instead of `playback-id`. Clips, the automatic poster and `custom-domain` need `playback-id`, so set `poster` yourself. |
 | `custom-domain`<br>`customDomain` | domain | `mux.com` | Your Mux custom domain. With `example.com`, the element loads from `stream.example.com` and `image.example.com`. |
-| `debug` | boolean | off | Logs each decision with `console.debug`. Chrome hides these messages until you enable the Verbose level. |
+| `debug` | boolean | No logging | Logs each decision with `console.debug`. Chrome hides these messages until you enable the Verbose level. |
 
 ## Properties, methods and events
 
@@ -297,6 +302,7 @@ We read the source of version 0.2.3 (April 2026). We also ran it in Chromium 153
 | Poster | None built in. Its README shows how to add an `<img>` child | Mux's frame from the start of the video, by default |
 | Reduced motion, save data | Not handled | Shows only the poster, unless you opt out |
 | Clips | Add Mux's `asset_start_time` and `asset_end_time` to `src` | `clip-start` and `clip-end` |
+| Audio track | Skipped, unless you set `audio` | Skipped on Basic and Premium videos, unless you set `include-audio`. Plus videos carry audio inside the video segments |
 | Sound | Optional: `audio` loads the audio track | None |
 | Mux Data | Yes, once the page loads `mux-embed` | None |
 
