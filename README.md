@@ -187,29 +187,29 @@ In Svelte, style a component's class with `:global(.hero-video)`.
 
 Components take the same options in camelCase, with the types below: `playbackId={'…'}`, `buffer={15}`, `priority={true}`. On the HTML tag, every value is a string (`buffer="15"`), and a boolean is on when present. `"false"` also means off. Leave an option out to get its default.
 
-| Attribute | Type and example | If left out |
+| Attribute | Type | Values |
 |---|---|---|
-| `playback-id` | String: a public Mux playback ID, e.g. `'8kD4x01mQ6kZy7Fb2LxkbXo01bJ3P2Wv'` | **Required**, unless you set `src` |
-| `src` | String: any HLS URL, e.g. `'https://example.com/video.m3u8'`. No clips or automatic poster | Uses `playback-id` |
-| `priority` | Boolean, e.g. `true`. For videos on screen at page load: loads at once | Loads near the viewport; the poster lazy-loads |
-| `aspect-ratio` | String or number, e.g. `'16/9'`, `'16:9'` or `1.78`. Reserves the height before loading | Height from your CSS, or from the poster once loaded |
-| `poster` | String: an image URL, e.g. `'/hero.jpg'` | Mux's first frame of the video or clip |
-| `no-poster` | Boolean, e.g. `true` | Shows the poster |
-| `clip-start`, `clip-end` | Number (seconds into the original video), e.g. `5` and `15` | Loops the whole video |
-| `paused` | Boolean, e.g. `true` | Plays while on screen |
-| `no-loop` | Boolean, e.g. `true`. Stops on the last frame | Loops |
-| `include-audio` | Boolean, e.g. `true`. Downloads the separate audio track of Basic and Premium videos | Skips it. Plus videos (DatoCMS) carry audio in the video segments |
-| `reduced-motion` | `'poster'`: poster only, no video | Plays for every visitor |
-| `save-data` | `'poster'`: poster only, no video | Plays for every visitor |
-| `max-resolution` | One of `'270p'`, `'360p'`, `'480p'`, `'540p'`, `'720p'`, `'1080p'`, `'1440p'`, `'2160p'`. Above 1080p, DatoCMS bills seconds 3× | `'1080p'` |
-| `preload` | `'none'`: fetches only the playlist until visible | Preloads the first segment near the viewport |
-| `buffer` | Number (seconds ahead while playing, `1` or more), e.g. `15` | `10` |
-| `mount-margin` | String or number: how near the player loads, e.g. `'200%'`, `2` (viewports) or `'800px'` | `'200%'` |
-| `unload-margin` | Like `mount-margin`: how far the player unloads, e.g. `'400%'`. It downloads again on return | Players stay loaded |
-| `play-threshold` | Number from `0.01` to `1` (share on screen needed to play), e.g. `0.75` | `0.5` |
-| `max-loop-memory` | Number (megabytes), e.g. `128`. Larger loops download again on each pass | `64` |
-| `custom-domain` | String: your Mux custom domain, e.g. `'video.example.com'` | `'mux.com'` |
-| `debug` | Boolean, e.g. `true`. Logs to `console.debug` | No logs |
+| `playback-id`<br>(required, or `src`) | String | No default<br>A public Mux playback ID, e.g. `'8kD4x01mQ6kZy7Fb2LxkbXo01bJ3P2Wv'` |
+| `src`<br>(required, or `playback-id`) | String | No default<br>Any HLS URL, e.g. `'https://example.com/video.m3u8'`<br>No clips or automatic poster |
+| `priority` | Boolean | Default: off. Loads near the viewport; the poster lazy-loads<br>`true`: loads at once, for videos on screen at page load |
+| `aspect-ratio` | String or number | Default: height from your CSS, or from the poster once loaded<br>e.g. `'16/9'`, `'16:9'` or `1.78`<br>Reserves the height before loading |
+| `poster` | String | Default: Mux's first frame of the video or clip<br>An image URL, e.g. `'/hero.jpg'` |
+| `no-poster` | Boolean | Default: off, shows the poster<br>`true`: no poster |
+| `clip-start`, `clip-end` | Number (seconds) | Default: the whole video<br>Seconds into the original video, e.g. `5` and `15` |
+| `paused` | Boolean | Default: off, plays while on screen<br>`true`: holds the current frame |
+| `no-loop` | Boolean | Default: off, loops<br>`true`: stops on the last frame |
+| `include-audio` | Boolean | Default: off, skips the separate audio track<br>`true`: downloads it on Basic and Premium videos<br>Plus videos (DatoCMS) carry audio in the video segments either way |
+| `reduced-motion` | String | Default: plays for every visitor<br>`'poster'`: poster only, no video, for visitors who prefer reduced motion |
+| `save-data` | String | Default: plays for every visitor<br>`'poster'`: poster only, no video, for visitors who asked to save data |
+| `max-resolution` | String | Default: `'1080p'`<br>`'270p'`, `'360p'`, `'480p'`, `'540p'`, `'720p'`, `'1440p'`, `'2160p'`<br>Above 1080p, DatoCMS bills seconds 3× |
+| `preload` | String | Default: preloads the first segment near the viewport<br>`'none'`: fetches only the playlist until visible |
+| `buffer` | Number (seconds) | Default: `10`<br>`1` or more, e.g. `15`<br>How far ahead to buffer while playing |
+| `mount-margin` | String or number | Default: `'200%'`<br>e.g. `2` (viewports) or `'800px'`<br>How near the viewport the player loads |
+| `unload-margin` | String or number | Default: players stay loaded<br>Like `mount-margin`, e.g. `'400%'`<br>How far away the player unloads. It downloads again on return |
+| `play-threshold` | Number | Default: `0.5`<br>`0.01` to `1`, e.g. `0.75`<br>Share of the element on screen needed to play |
+| `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
+| `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
+| `debug` | Boolean | Default: off<br>`true`: logs to `console.debug` |
 
 `reduced-motion` and `save-data` default to playing for everyone. Set them to `poster` for better accessibility.
 
