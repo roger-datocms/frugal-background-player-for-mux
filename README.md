@@ -1,5 +1,8 @@
 # mux-smarter-background-video-player
 
+> [!WARNING]
+> This player is currently in public alpha testing and not yet recommended for production use. If it's helpful, please try it and report any issues you find.
+
 `<smarter-background-video>` plays muted, looping background videos from [Mux](https://www.mux.com) for heroes, sections and cards. It downloads far less than Mux Player. It loads a video only when the visitor is about to see it, and plays it only while it is on screen. It buffers a few seconds, not the whole video, and never downloads a loop twice.
 
 This is an independent project. It is not made or endorsed by Mux.
@@ -44,44 +47,39 @@ Size the element with CSS, like an image, or set `aspect-ratio`; either avoids a
 
 ## With DatoCMS
 
-Ask the Content Delivery API for the video's Mux playback ID:
+A video field returns its Mux playback ID in the Content Delivery API:
 
-```ts
-// lib/datocms.ts
-import { executeQuery } from '@datocms/cda-client';
-
-const query = `
-  query {
-    homePage {
-      heroVideo {
-        video { muxPlaybackId }
-      }
+```graphql
+query {
+  homePage {
+    heroVideo {
+      video { muxPlaybackId }
     }
   }
-`;
-
-export const getHeroVideo = async () => {
-  const { homePage } = await executeQuery(query, { token: process.env.DATOCMS_API_TOKEN });
-  return homePage.heroVideo.video;
-};
+}
 ```
 
-Then pass it to the component for your framework.
+```json
+{
+  "homePage": {
+    "heroVideo": {
+      "video": { "muxPlaybackId": "8kD4x01mQ6kZy7Fb2LxkbXo01bJ3P2Wv" }
+    }
+  }
+}
+```
+
+Each example below receives that response as `data`.
 
 ### React and Next.js
 
 ```jsx
 import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/react';
-import { getHeroVideo } from '../lib/datocms';
 
-export default async function Home() {
-  const video = await getHeroVideo();
-  return (
-    <SmarterBackgroundVideo playbackId={video.muxPlaybackId} priority>
-      <h1>Headline over the video</h1>
-    </SmarterBackgroundVideo>
-  );
-}
+export const Hero = ({ data }) => {
+  const { muxPlaybackId } = data.homePage.heroVideo.video;
+  return <SmarterBackgroundVideo playbackId={muxPlaybackId} priority />;
+};
 ```
 
 ### Vue and Nuxt
@@ -89,34 +87,27 @@ export default async function Home() {
 ```vue
 <script setup>
 import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/vue';
-import { getHeroVideo } from '~/lib/datocms';
 
-const { data: video } = await useAsyncData('hero-video', getHeroVideo);
+const { data } = defineProps(['data']);
+const { muxPlaybackId } = data.homePage.heroVideo.video;
 </script>
 
 <template>
-  <SmarterBackgroundVideo :playback-id="video.muxPlaybackId" priority />
+  <SmarterBackgroundVideo :playback-id="muxPlaybackId" priority />
 </template>
 ```
 
 ### Svelte and SvelteKit
 
-```js
-// src/routes/+page.server.js
-import { getHeroVideo } from '$lib/datocms';
-
-export const load = async () => ({ video: await getHeroVideo() });
-```
-
 ```svelte
-<!-- src/routes/+page.svelte -->
 <script>
   import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/svelte';
 
   let { data } = $props();
+  let { muxPlaybackId } = $derived(data.homePage.heroVideo.video);
 </script>
 
-<SmarterBackgroundVideo playbackId={data.video.muxPlaybackId} priority />
+<SmarterBackgroundVideo playbackId={muxPlaybackId} priority />
 ```
 
 ### Astro
@@ -124,12 +115,11 @@ export const load = async () => ({ video: await getHeroVideo() });
 ```astro
 ---
 import { SmarterBackgroundVideo } from 'mux-smarter-background-video-player/astro';
-import { getHeroVideo } from '../lib/datocms';
 
-const video = await getHeroVideo();
+const { muxPlaybackId } = Astro.props.data.homePage.heroVideo.video;
 ---
 
-<SmarterBackgroundVideo playbackId={video.muxPlaybackId} priority />
+<SmarterBackgroundVideo playbackId={muxPlaybackId} priority />
 ```
 
 ## Parameters
