@@ -253,6 +253,8 @@ A background video differs. Nobody presses play, many visitors scroll past, and 
 - **Use `<VideoPlayer>`** for videos people watch.
 - **Use `<background-player>`** for muted, looping decoration. A page can use both.
 
+Both import the same `hls.js` package, so a bundler ships it once. We checked with Mux Player 3.14.1, npm and esbuild.
+
 ## Compared with Mux Background Video
 
 Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). **It can't play DatoCMS videos:** it supports only fMP4 (Basic and Premium), and DatoCMS uses Plus (MPEG-TS). We read version 0.2.3 (April 2026) and ran it in Chromium, Firefox and WebKit.
