@@ -147,7 +147,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   const updatePoster = (): void => {
     posterWidth = host.clientWidth || 640;
     const url =
-      options.poster === 'none' || !options.source
+      options.isPosterHidden || !options.source
         ? null
         : (options.poster ?? posterUrl(options.source, posterWidth, Math.min(globalThis.devicePixelRatio || 1, MAX_DPR)));
     if (!url) {

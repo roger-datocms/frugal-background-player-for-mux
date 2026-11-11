@@ -30,6 +30,7 @@ export const VueBackgroundPlayer = defineComponent({
     playThreshold: Number,
     aspectRatio: stringOrNumber,
     poster: String,
+    noPoster: Boolean,
     paused: Boolean,
     noLoop: Boolean,
     reducedMotion: String as PropType<'poster' | 'play'>,

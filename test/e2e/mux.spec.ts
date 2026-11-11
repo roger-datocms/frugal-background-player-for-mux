@@ -90,9 +90,9 @@ test.describe('@mux', () => {
     const capped = await addVideo(page, { 'playback-id': VIDEOS.fourK }, { style: 'width: 1280px; height: 720px;' });
     await waitForState(page, capped, 'playing', 30_000);
     expect((await snapshot(page, capped)).videoWidth).toBeLessThanOrEqual(1920);
-    const uncapped = await addVideo(page, { 'playback-id': VIDEOS.fourK, 'max-resolution': 'none', preload: 'none' }, { top: 1500 });
+    const uncapped = await addVideo(page, { 'playback-id': VIDEOS.fourK, 'max-resolution': '2160p', preload: 'none' }, { top: 1500 });
     await expect.poll(() => playlistRequests(requests).length).toBe(2);
-    expect(playlistRequests(requests)[1]!.searchParams.has('max_resolution')).toBe(false);
+    expect(playlistRequests(requests)[1]!.searchParams.get('max_resolution')).toBe('2160p');
     expect((await snapshot(page, uncapped)).hasVideo).toBe(true);
   });
 

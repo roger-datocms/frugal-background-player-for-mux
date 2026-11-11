@@ -25,7 +25,7 @@ for (const boxWidth of [240, 520, 1000]) {
   });
 }
 
-test('max-resolution limits the rendition, and "none" lifts the default limit', async ({ page }) => {
+test('max-resolution limits the rendition, and 2160p lifts the default limit', async ({ page }) => {
   const style = 'width: 1200px; height: 675px;';
   const limited = await addVideo(page, { src: FIXTURES.loop30, 'max-resolution': '540p' }, { style });
   await waitForState(page, limited, 'playing');
@@ -33,7 +33,7 @@ test('max-resolution limits the rendition, and "none" lifts the default limit', 
   test.skip(limitedStats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
   expect(limitedStats!.capHeight).toBe(540);
 
-  const unlimited = await addVideo(page, { src: FIXTURES.loop30, 'max-resolution': 'none' }, { style, top: 700 });
+  const unlimited = await addVideo(page, { src: FIXTURES.loop30, 'max-resolution': '2160p' }, { style, top: 700 });
   await expect.poll(async () => (await snapshot(page, unlimited)).stats?.capHeight).toBe(1080);
 });
 
@@ -87,9 +87,9 @@ test('takes its height from the video when the page gives none', async ({ page }
   await expect.poll(() => page.evaluate((id) => Math.round(document.getElementById(id)!.getBoundingClientRect().height), id)).toBe(225);
 });
 
-test('shows a custom poster, hides it with poster="none", and renders slotted placeholders', async ({ page }) => {
+test('shows a custom poster, hides it with no-poster, and renders slotted placeholders', async ({ page }) => {
   const withPoster = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster }, { top: 6000 });
-  const withoutPoster = await addVideo(page, { src: FIXTURES.loop30, poster: 'none' }, { top: 6500 });
+  const withoutPoster = await addVideo(page, { src: FIXTURES.loop30, 'no-poster': true }, { top: 6500 });
   const details = await page.evaluate(
     ([withPoster, withoutPoster]) => {
       const img = (id: string) => document.getElementById(id)!.shadowRoot!.querySelector('img')!;

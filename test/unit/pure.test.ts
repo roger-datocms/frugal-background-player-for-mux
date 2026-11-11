@@ -176,7 +176,8 @@ describe('options', () => {
   it('falls back on invalid numbers', () => {
     const options = readOptions(attributes({ src: '/a.m3u8', buffer: 'lots', 'play-threshold': '7', 'max-resolution': '300p', 'max-loop-memory': '-1' }));
     expect(options).toMatchObject({ bufferSeconds: 10, playThreshold: 1, maxTier: 1080, maxLoopMegabytes: 64 });
-    expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': 'none' })).maxTier).toBeNull();
+    expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': 'none' })).maxTier).toBe(1080);
+    expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': '2160p' })).maxTier).toBe(2160);
     expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': '480p', buffer: '4', 'play-threshold': '0.25' }))).toMatchObject({
       maxTier: 480,
       bufferSeconds: 4,
@@ -193,7 +194,6 @@ describe('options', () => {
     expect(parseMargin('-50%', '200%')).toBe('200%');
     expect(parseMargin(null, '200%')).toBe('200%');
     expect(readOptions(attributes({ src: '/a.m3u8', 'mount-margin': '400%' }))).toMatchObject({ mountMargin: '400%', unloadMargin: null });
-    expect(readOptions(attributes({ src: '/a.m3u8', 'unload-margin': 'none' }))).toMatchObject({ unloadMargin: null });
     expect(readOptions(attributes({ src: '/a.m3u8', 'unload-margin': '300%' }))).toMatchObject({ unloadMargin: '300%' });
     expect(readOptions(attributes({ src: '/a.m3u8', 'mount-margin': '400%', 'unload-margin': '300%' }))).toMatchObject({ mountMargin: '400%', unloadMargin: '500%' });
     expect(readOptions(attributes({ src: '/a.m3u8', 'mount-margin': '800px', 'unload-margin': '500px' }))).toMatchObject({ mountMargin: '800px', unloadMargin: '1800px' });

@@ -1,7 +1,7 @@
 import type { PlayerState } from './controller.js';
 
-/** Rendition tiers `maxResolution` accepts, plus `none` for no cap. */
-export type MaxResolution = '270p' | '360p' | '480p' | '540p' | '720p' | '1080p' | '1440p' | '2160p' | 'none';
+/** Rendition tiers `maxResolution` accepts. `2160p` is Mux's highest, so it lifts the cap. */
+export type MaxResolution = '270p' | '360p' | '480p' | '540p' | '720p' | '1080p' | '1440p' | '2160p';
 
 /**
  * The element's attributes as framework props, in camelCase. Each one maps to the attribute of the same name in
@@ -18,13 +18,15 @@ export type BackgroundPlayerProps = {
   preload?: 'segment' | 'none';
   /** A share of the viewport (`2`, `'200%'`) or pixels (`'800px'`). */
   mountMargin?: string | number;
-  /** Like `mountMargin`, or `'none'`. */
+  /** Like `mountMargin`. Leave it out to keep players loaded. */
   unloadMargin?: string | number;
   playThreshold?: number;
   /** `'16/9'`, `'16:9'` or `1.78`. */
   aspectRatio?: string | number;
-  /** A poster URL, or `'none'`. */
+  /** A poster URL. Leave it out for Mux's automatic poster. */
   poster?: string;
+  /** Show no poster at all. */
+  noPoster?: boolean;
   paused?: boolean;
   noLoop?: boolean;
   reducedMotion?: 'poster' | 'play';
@@ -55,6 +57,7 @@ export const PROP_ATTRIBUTES = {
   playThreshold: 'play-threshold',
   aspectRatio: 'aspect-ratio',
   poster: 'poster',
+  noPoster: 'no-poster',
   paused: 'paused',
   noLoop: 'no-loop',
   reducedMotion: 'reduced-motion',

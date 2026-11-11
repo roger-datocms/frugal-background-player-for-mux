@@ -19,13 +19,15 @@ export type Options = {
   /** Seconds to keep buffered ahead while playing. */
   bufferSeconds: number;
   /** Highest rendition tier to play, by its shorter side. */
-  maxTier: number | null;
+  maxTier: number;
   /** Loops estimated above this many megabytes are not kept whole in memory. */
   maxLoopMegabytes: number;
   isLooping: boolean;
   isPausedByUser: boolean;
-  /** Custom poster URL, `none` for no poster, or null for the automatic one. */
+  /** Custom poster URL, or null for the automatic one. */
   poster: string | null;
+  /** Show no poster at all. */
+  isPosterHidden: boolean;
   /** `width / height` of the video, to reserve space before the poster loads. */
   aspectRatio: { width: number; height: number } | null;
   /** What to do when the visitor prefers reduced motion or asked to save data. */
@@ -59,6 +61,7 @@ export const OBSERVED_ATTRIBUTES = [
   'no-loop',
   'paused',
   'poster',
+  'no-poster',
   'aspect-ratio',
   'reduced-motion',
   'save-data',
@@ -128,7 +131,7 @@ export const readOptions = (get: (name: string) => string | null): Options => {
       : null;
   const mountMargin = parseMargin(get('mount-margin'), DEFAULTS.mountMargin);
   const requestedUnloadMargin = get('unload-margin');
-  const unloadMargin = requestedUnloadMargin === null || requestedUnloadMargin.trim() === 'none' ? null : parseMargin(requestedUnloadMargin, '300%');
+  const unloadMargin = requestedUnloadMargin === null ? null : parseMargin(requestedUnloadMargin, '300%');
   return {
     source,
     isPriority: has('priority'),
@@ -140,11 +143,12 @@ export const readOptions = (get: (name: string) => string | null): Options => {
       : `${Number.parseFloat(mountMargin) + (mountMargin.endsWith('%') ? 100 : 1000)}${mountMargin.endsWith('%') ? '%' : 'px'}`,
     playThreshold: Math.min(1, numberOr(get('play-threshold'), DEFAULTS.playThreshold, 0.01)),
     bufferSeconds: numberOr(get('buffer'), DEFAULTS.bufferSeconds, 1),
-    maxTier: has('max-resolution') ? (get('max-resolution') === 'none' ? null : (parseTier(get('max-resolution')) ?? DEFAULTS.maxTier)) : DEFAULTS.maxTier,
+    maxTier: parseTier(get('max-resolution')) ?? DEFAULTS.maxTier,
     maxLoopMegabytes: numberOr(get('max-loop-memory'), DEFAULTS.maxLoopMegabytes),
     isLooping: !has('no-loop'),
     isPausedByUser: has('paused'),
     poster: get('poster')?.trim() || null,
+    isPosterHidden: has('no-poster'),
     aspectRatio: parseAspectRatio(get('aspect-ratio')),
     reducedMotion: get('reduced-motion') === 'play' ? 'play' : 'poster',
     saveData: get('save-data') === 'play' ? 'play' : 'poster',
