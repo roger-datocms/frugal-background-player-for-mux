@@ -23,7 +23,13 @@ https://github.com/user-attachments/assets/2cc8c726-1aa4-4cd4-ac6d-7b0f90093aea
 
 At 1,000 visits like the first row, that comes to 1,035 streaming minutes against 250.
 
-**Billed** means the seconds of video Mux delivers, watched or not. DatoCMS bills them as streaming time, and counts seconds above 1080p three times. We measured one run in Chromium over "Fast 4G" on a phone-sized page (`npm run demo-video`).
+We measured one run in Chromium over "Fast 4G" on a phone-sized page (`npm run demo-video`).
+
+The two columns measure different things, and the element saves on each in a different way:
+
+- **Billed seconds** count the seconds of video Mux delivers, watched or not. DatoCMS bills them as streaming time. The element cuts them by loading late, buffering little, pausing off screen, and keeping a loop it already downloaded.
+- **Megabytes** depend on quality (bitrate). The element picks the smallest rendition that fills its box sharply. The video starts sooner and wastes no bandwidth on pixels nobody sees. Up to 1080p, quality doesn't change billing: a second at 360p bills the same as a second at 1080p.
+- **Above 1080p**, DatoCMS counts every second three times. So the element stops at 1080p unless you set `max-resolution`.
 
 ## Install
 
@@ -189,29 +195,51 @@ In Svelte, a class passed to a component isn't scoped: style it with `:global(.h
 
 ## Parameters
 
-The tag takes these attributes. The components take them as camelCase props: `playback-id` becomes `playbackId`, `clip-end` becomes `clipEnd`.
+Set options as attributes on the tag, or as props on a component. Props use camelCase: `playback-id` becomes `playbackId`. Each row lists the attribute, then the prop when its name differs. Vue templates accept both forms.
 
-| Attribute | Default | Meaning |
-|---|---|---|
-| `playback-id` | | Mux playback ID. Must be a public playback ID. |
-| `src` | | Any HLS playlist URL, instead of `playback-id`. Clips and automatic posters need `playback-id`. |
-| `priority` | off | The video is on screen at page load. Create the player at once, and fetch the poster eagerly. |
-| `clip-start`, `clip-end` | whole video | Seconds of the original video to loop ([Mux instant clipping](https://www.mux.com/docs/guides/create-clips-from-your-videos)). |
-| `max-resolution` | `1080p` | Highest rendition to play: `270p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `2160p`, or `none`. The element's size usually picks a lower one. |
-| `buffer` | `10` | Seconds to keep buffered ahead while playing. The result rounds up to whole segments. |
-| `preload` | `segment` | `segment` preloads the first segment when near. `none` fetches only the playlist when near, and no video until the element is visible. |
-| `mount-margin` | `200%` | How near the viewport the player is created: a percentage of the viewport, or pixels (`800px`). |
-| `unload-margin` | `none` | Destroy the player this far from the viewport (`300%`, `2400px`), to free memory on pages with dozens of videos. Kept larger than `mount-margin`. By default a player stays. |
-| `play-threshold` | `0.5` | Share of the element that must be visible to play. A tall element also plays when it fills that share of the viewport. |
-| `aspect-ratio` | | `16/9`. Reserves the height before anything loads. |
-| `poster` | first frame | A poster URL, or `none`. By default, Mux serves the first frame of the video (or clip). |
-| `paused` | off | Hold the video on its current frame. |
-| `no-loop` | off | Play once and stay on the last frame. |
-| `reduced-motion` | `poster` | `play` plays even when the visitor prefers reduced motion. |
-| `save-data` | `poster` | `play` plays even when the visitor asked to save data. |
-| `max-loop-memory` | `64` | Megabytes. A larger loop is not kept whole in memory, so it downloads again as it loops. |
-| `custom-domain` | `mux.com` | Your Mux custom domain. The element prefixes `stream.` and `image.`. |
-| `debug` | off | Log each decision to the console. |
+- **Tag:** every value is a string, as in `buffer="6"`. A boolean attribute is on when present. The element also reads the value `false` as off: `paused="false"`.
+- **Component:** pass real numbers and booleans, as in `buffer={6}` or `priority={isHero}`. `false` leaves the attribute off.
+
+### Basics
+
+| Attribute<br>Prop | Value | Default | Effect |
+|---|---|---|---|
+| `playback-id`<br>`playbackId` | string | — | The video's Mux playback ID. It must be a public one. |
+| `priority` | boolean | off | Marks a video that is on screen at page load, such as a hero. The element creates the player at once and fetches the poster eagerly. Without it, the player waits until the element nears the viewport, and the browser lazy-loads the poster. |
+| `aspect-ratio`<br>`aspectRatio` | `16/9`, `16:9` or `1.78` | — | Reserves the element's height before anything loads, which prevents a layout shift. It applies only when your CSS gives the element no height. With neither, the element gets its height only once the poster or video loads. |
+| `poster` | URL or `none` | automatic | The image that shows until the video's first frame is ready. By default, Mux serves the frame the video or clip starts on. `none` shows no image. |
+| `clip-start`, `clip-end`<br>`clipStart`, `clipEnd` | seconds | whole video | Plays only part of the video, through [Mux instant clipping](https://www.mux.com/docs/guides/create-clips-from-your-videos). Count the seconds from the start of the original video. Set one or both. |
+
+### Playback
+
+| Attribute<br>Prop | Value | Default | Effect |
+|---|---|---|---|
+| `paused` | boolean | off | Holds the video on its current frame. The element's `play()` and `pause()` methods remove and set it. |
+| `no-loop`<br>`noLoop` | boolean | off | Plays the video once, then stays on its last frame. |
+| `reduced-motion`<br>`reducedMotion` | `poster` or `play` | `poster` | Applies when the visitor's system asks for reduced motion. `poster` shows only the poster and downloads no video. `play` plays the video anyway. |
+| `save-data`<br>`saveData` | `poster` or `play` | `poster` | The same choice, for a visitor whose browser asks sites to save data. |
+
+### Tuning
+
+The defaults suit most pages.
+
+| Attribute<br>Prop | Value | Default | Effect |
+|---|---|---|---|
+| `max-resolution`<br>`maxResolution` | `270p`, `360p`, `480p`, `540p`, `720p`, `1080p`, `1440p`, `2160p` or `none` | `1080p` | Caps the quality. Under the cap, the element never loads a rendition larger than its box needs. `none` removes the cap. Seconds above 1080p bill three times. |
+| `preload` | `segment` or `none` | `segment` | What a player downloads while it is near the viewport but not yet playing. `segment` fetches the first segment, so playback starts without a wait. `none` fetches only the playlist. |
+| `buffer` | seconds, `1` or more | `10` | How far ahead of the playhead the player downloads while playing. It fetches whole segments, so the real amount runs slightly higher. |
+| `mount-margin`<br>`mountMargin` | `200%`, `2` or `800px` | `200%` | How near the viewport the element must be before it creates a player. `200%` and `2` both mean two viewports away. A bare number counts viewports, so pixels need `px`. |
+| `unload-margin`<br>`unloadMargin` | as `mount-margin`, or `none` | `none` | Destroys the player when the element is this far from the viewport. That frees memory on pages with dozens of videos, but a returning player downloads its video again. The element raises a value at or below `mount-margin` to one viewport (or `1000px`) past it. |
+| `play-threshold`<br>`playThreshold` | `0.01` to `1` | `0.5` | The share of the element that must be on screen for it to play: `0.5` is half. An element also plays once it covers that share of the viewport, so a hero taller than the screen still plays. |
+| `max-loop-memory`<br>`maxLoopMemory` | megabytes | `64` | The player keeps a whole loop in memory, so it downloads the loop only once. It doesn't keep a loop it estimates above this size; that loop downloads again on every pass. |
+
+### Other sources and debugging
+
+| Attribute<br>Prop | Value | Default | Effect |
+|---|---|---|---|
+| `src` | URL | — | An HLS playlist URL (`.m3u8`), instead of `playback-id`. Clips, the automatic poster and `custom-domain` need `playback-id`, so set `poster` yourself. |
+| `custom-domain`<br>`customDomain` | domain | `mux.com` | Your Mux custom domain. With `example.com`, the element loads from `stream.example.com` and `image.example.com`. |
+| `debug` | boolean | off | Logs each decision with `console.debug`. Chrome hides these messages until you enable the Verbose level. |
 
 ## Properties, methods and events
 
