@@ -45,7 +45,7 @@ With the browser cache on, Mux Player's repeat downloads of a loop often come fr
 The package is not on npm yet. Install it from GitHub; it builds itself on install:
 
 ```sh
-npm install github:roger-datocms/mux-smarter-background-video-player
+npm install github:datocms/mux-smarter-background-video-player
 ```
 
 ```js
