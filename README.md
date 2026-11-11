@@ -51,7 +51,7 @@ Size the element with CSS, like an image, or set `aspect-ratio`; either avoids a
 
 ## With DatoCMS
 
-A video field returns its Mux playback ID in the Content Delivery API. This query asks for a hero video (a single asset field) and the videos further down the page (a gallery field):
+A video field returns its Mux playback ID in the Content Delivery API. This query asks for a hero video and a video further down the page, each a single asset field:
 
 ```graphql
 query {
@@ -59,8 +59,7 @@ query {
     heroVideo {
       video { muxPlaybackId }
     }
-    featureVideos {
-      id
+    featureVideo {
       video { muxPlaybackId }
     }
   }
@@ -73,15 +72,14 @@ query {
     "heroVideo": {
       "video": { "muxPlaybackId": "8kD4x01mQ6kZy7Fb2LxkbXo01bJ3P2Wv" }
     },
-    "featureVideos": [
-      { "id": "Hq3NfL7tS2mWd9Xb", "video": { "muxPlaybackId": "Vb02aPq7Zr3sKx8LmT5yWc01Jd4Hn6Fe" } },
-      { "id": "Rk8YpB2cJ5vQe1Ug", "video": { "muxPlaybackId": "Tz6Gm01wXe9Lp3Ka02Rb7Ny5Qs8Dh4Cv" } }
-    ]
+    "featureVideo": {
+      "video": { "muxPlaybackId": "Vb02aPq7Zr3sKx8LmT5yWc01Jd4Hn6Fe" }
+    }
   }
 }
 ```
 
-Each example below receives that response as `data`. Only the hero gets `priority`: it creates the player at once and fetches the poster eagerly. Without it, a player loads only as its video nears the viewport.
+Each example below receives that response as `data`. Only the hero gets `priority`: it creates the player at once and fetches the poster eagerly. Without it, the player loads only as the video nears the viewport.
 
 ### React and Next.js
 
@@ -89,16 +87,14 @@ Each example below receives that response as `data`. Only the hero gets `priorit
 import { ReactBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/react';
 
 export const HomePage = ({ data }) => {
-  const { heroVideo, featureVideos } = data.homePage;
+  const { heroVideo, featureVideo } = data.homePage;
   return (
     <>
       {/* Hero, on screen at page load: `priority` loads it at once. */}
       <ReactBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
 
-      {/* Below the fold: each loads as it nears the viewport. */}
-      {featureVideos.map(({ id, video }) => (
-        <ReactBackgroundPlayer key={id} playbackId={video.muxPlaybackId} />
-      ))}
+      {/* Below the fold: loads as it nears the viewport. */}
+      <ReactBackgroundPlayer playbackId={featureVideo.video.muxPlaybackId} />
     </>
   );
 };
@@ -111,15 +107,15 @@ export const HomePage = ({ data }) => {
 import { VueBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/vue';
 
 const { data } = defineProps(['data']);
-const { heroVideo, featureVideos } = data.homePage;
+const { heroVideo, featureVideo } = data.homePage;
 </script>
 
 <template>
   <!-- Hero, on screen at page load: `priority` loads it at once. -->
   <VueBackgroundPlayer :playback-id="heroVideo.video.muxPlaybackId" priority />
 
-  <!-- Below the fold: each loads as it nears the viewport. -->
-  <VueBackgroundPlayer v-for="{ id, video } in featureVideos" :key="id" :playback-id="video.muxPlaybackId" />
+  <!-- Below the fold: loads as it nears the viewport. -->
+  <VueBackgroundPlayer :playback-id="featureVideo.video.muxPlaybackId" />
 </template>
 ```
 
@@ -130,16 +126,14 @@ const { heroVideo, featureVideos } = data.homePage;
   import { SvelteBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/svelte';
 
   let { data } = $props();
-  let { heroVideo, featureVideos } = $derived(data.homePage);
+  let { heroVideo, featureVideo } = $derived(data.homePage);
 </script>
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
 <SvelteBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
 
-<!-- Below the fold: each loads as it nears the viewport. -->
-{#each featureVideos as { id, video } (id)}
-  <SvelteBackgroundPlayer playbackId={video.muxPlaybackId} />
-{/each}
+<!-- Below the fold: loads as it nears the viewport. -->
+<SvelteBackgroundPlayer playbackId={featureVideo.video.muxPlaybackId} />
 ```
 
 ### Astro
@@ -148,14 +142,14 @@ const { heroVideo, featureVideos } = data.homePage;
 ---
 import { AstroBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/astro';
 
-const { heroVideo, featureVideos } = Astro.props.data.homePage;
+const { heroVideo, featureVideo } = Astro.props.data.homePage;
 ---
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
 <AstroBackgroundPlayer playbackId={heroVideo.video.muxPlaybackId} priority />
 
-<!-- Below the fold: each loads as it nears the viewport. -->
-{featureVideos.map(({ video }) => <AstroBackgroundPlayer playbackId={video.muxPlaybackId} />)}
+<!-- Below the fold: loads as it nears the viewport. -->
+<AstroBackgroundPlayer playbackId={featureVideo.video.muxPlaybackId} />
 ```
 
 ## Parameters
