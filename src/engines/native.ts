@@ -38,7 +38,7 @@ export const createNativeEngine = (options: EngineOptions, events: EngineEvents)
 
   const onLoadedData = (): void => events.onPreloaded();
   const onError = (): void => {
-    if (!isDestroyed) events.onFatal(`native: ${video.error?.message || `code ${video.error?.code ?? 'unknown'}`}`, false);
+    if (!isDestroyed) events.onFatal(`native: ${video.error?.message || `code ${video.error?.code ?? 'unknown'}`}`);
   };
   const setSourceIfReady = (): void => {
     if (!wantsSource || url === null || isDestroyed || video.src) return;

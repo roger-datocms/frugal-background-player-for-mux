@@ -1,12 +1,13 @@
 import { ascii, box, concat, u16, u32, zeros } from './mp4.js';
 import { UnsupportedStreamError } from './playlist.js';
+import { readSpsSize } from './sps.js';
 
 /**
  * Rewraps one MPEG-TS segment (H.264 video) as fragmented MP4 for Media Source Extensions. It moves bytes only; it
  * decodes nothing. Audio is dropped: the element is always muted.
  *
- * Anything outside the shape this handles throws {@link UnsupportedStreamError}, so the element falls back to hls.js
- * instead of showing broken video.
+ * A stream that isn't MPEG-TS with H.264 throws {@link UnsupportedStreamError}. Any other surprise throws a plain
+ * error: a bug to fix here. The element shows both.
  */
 
 const PACKET = 188;
@@ -44,7 +45,7 @@ const videoPesPackets = (ts: Uint8Array): Uint8Array[] => {
     parts = [];
   };
   for (let at = 0; at + PACKET <= ts.length; at += PACKET) {
-    if (ts[at] !== 0x47) throw new UnsupportedStreamError('lost MPEG-TS sync');
+    if (ts[at] !== 0x47) throw new Error('lost MPEG-TS sync');
     const isStart = (ts[at + 1]! & 0x40) !== 0;
     const pid = ((ts[at + 1]! & 0x1f) << 8) | ts[at + 2]!;
     const adaptation = ts[at + 3]! >> 4;
@@ -76,7 +77,7 @@ const videoPesPackets = (ts: Uint8Array): Uint8Array[] => {
     }
   }
   flush();
-  if (videoPid < 0) throw new UnsupportedStreamError('no program map table');
+  if (videoPid < 0) throw new Error('no program map table');
   return packets;
 };
 
@@ -111,7 +112,7 @@ const collectSamples = (pesPackets: readonly Uint8Array[]): { samples: Sample[];
   const payloads: Uint8Array[] = [];
   let length = 0;
   for (const pes of pesPackets) {
-    if (pes.length < 9 || pes[0] !== 0 || pes[1] !== 0 || pes[2] !== 1) throw new UnsupportedStreamError('malformed PES packet');
+    if (pes.length < 9 || pes[0] !== 0 || pes[1] !== 0 || pes[2] !== 1) throw new Error('malformed PES packet');
     const payloadStart = 9 + pes[8]!;
     const flags = pes[7]!;
     if (flags & 0x80) {
@@ -140,7 +141,7 @@ const collectSamples = (pesPackets: readonly Uint8Array[]): { samples: Sample[];
     if (isNewFrame) frames.push([]);
     frames[frames.length - 1]!.push(unit);
   }
-  if (frames.length !== stamps.length) throw new UnsupportedStreamError(`${frames.length} frames but ${stamps.length} timestamps`);
+  if (frames.length !== stamps.length) throw new Error(`${frames.length} frames but ${stamps.length} timestamps`);
   let sps: Uint8Array | null = null;
   const pps: Uint8Array[] = [];
   const samples = frames.map((frame, index): Sample => {
@@ -157,7 +158,7 @@ const collectSamples = (pesPackets: readonly Uint8Array[]): { samples: Sample[];
     }
     return sample;
   });
-  if (samples.some((sample) => !sample.size)) throw new UnsupportedStreamError('frame without picture data');
+  if (samples.some((sample) => !sample.size)) throw new Error('frame without picture data');
   return { samples, sps, pps };
 };
 
@@ -213,7 +214,7 @@ const mediaSegment = (samples: readonly Sample[], durations: readonly number[], 
  */
 const sampleDurations = (samples: readonly Sample[]): number[] => {
   const gaps = samples.slice(1).map((sample, index) => sample.dts - samples[index]!.dts);
-  if (gaps.some((gap) => gap <= 0)) throw new UnsupportedStreamError('decode timestamps out of order');
+  if (gaps.some((gap) => gap <= 0)) throw new Error('decode timestamps out of order');
   return [...gaps, gaps.length ? Math.min(...gaps) : 3753];
 };
 
@@ -229,7 +230,7 @@ export type Timeline = { originPts: number; decodeShift: number };
  *
  * @param ts - The segment's bytes
  * @param segment - Where the playlist puts the segment, in seconds; used only to start the timeline
- * @param size - The rendition's size from the playlist, for the track header
+ * @param size - The rendition's size from the playlist, used only when the SPS can't be read
  * @param sequence - Fragment sequence number
  * @param previous - Parameter sets of this rendition's previous segment, for segments that don't repeat them
  * @param timeline - The stream's timeline from its first remuxed segment; null for that first segment
@@ -244,17 +245,19 @@ export const remuxSegment = (
 ): Remuxed & { timeline: Timeline } => {
   const { samples, sps, pps } = collectSamples(videoPesPackets(ts));
   const first = samples[0];
-  if (!first) throw new UnsupportedStreamError('segment without video frames');
-  if (!first.isKey) throw new UnsupportedStreamError('segment does not start with a keyframe');
+  if (!first) throw new Error('segment without video frames');
+  if (!first.isKey) throw new Error('segment does not start with a keyframe');
   const parameterSets = sps && pps.length ? { sps, pps } : previous;
-  if (!parameterSets) throw new UnsupportedStreamError('no SPS/PPS');
-  if (!size.width || !size.height) throw new UnsupportedStreamError('rendition size unknown');
+  if (!parameterSets) throw new Error('no SPS/PPS');
+  // The SPS says the real size; the playlist's is a fallback, and changes neither across a discontinuity.
+  const { width, height } = readSpsSize(parameterSets.sps) ?? size;
+  if (!width || !height) throw new Error('picture size unknown');
   const firstPts = Math.min(...samples.map((sample) => sample.pts));
   const resolved = timeline ?? { originPts: firstPts - Math.round(segment.start * TIMESCALE), decodeShift: Math.max(0, firstPts - first.dts) };
   const baseDecodeTime = first.dts - resolved.originPts + resolved.decodeShift;
-  if (baseDecodeTime < 0 || baseDecodeTime > 2 ** 33) throw new UnsupportedStreamError('timestamps outside the timeline');
+  if (baseDecodeTime < 0 || baseDecodeTime > 2 ** 33) throw new Error('timestamps outside the timeline');
   return {
-    init: initSegment(parameterSets, size.width, size.height),
+    init: initSegment(parameterSets, width, height),
     media: mediaSegment(samples, sampleDurations(samples), sequence, baseDecodeTime, resolved.decodeShift),
     codec: `avc1.${[...parameterSets.sps.subarray(1, 4)].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`,
     parameterSets,

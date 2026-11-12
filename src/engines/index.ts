@@ -9,49 +9,42 @@ type CreateEngine = (options: EngineOptions, events: EngineEvents) => Engine;
 
 /**
  * Each engine resolves to its constructor, or to the reason it can't run in this browser. Engines load their code on
- * first use, so a page pays only for the ones it reaches.
+ * first use, so a page pays only for the one it uses.
  */
 const ENGINES: Record<EngineName, (video: HTMLVideoElement) => Promise<CreateEngine | string>> = {
   micro: async () => {
     const { createMicroEngine, isMicroSupported } = await import('./micro/index.js');
-    return isMicroSupported() ? createMicroEngine : 'no Media Source Extensions with H.264';
+    return isMicroSupported() ? createMicroEngine : 'this browser has no Media Source Extensions with H.264';
   },
   'hls.js': async () => {
     const { createHlsEngine, loadHls } = await import('./hlsjs.js');
     const HlsClass = await loadHls();
-    if (!HlsClass) return 'could not be loaded';
-    return HlsClass.isSupported() ? (options, events) => createHlsEngine(HlsClass, options, events) : 'no Media Source Extensions';
+    if (!HlsClass) return 'hls.js could not be loaded';
+    return HlsClass.isSupported() ? (options, events) => createHlsEngine(HlsClass, options, events) : 'this browser has no Media Source Extensions';
   },
-  native: async (video) => (canPlayNativeHls(video) ? createNativeEngine : 'the browser cannot play HLS itself'),
+  native: async (video) => (canPlayNativeHls(video) ? createNativeEngine : 'this browser cannot play HLS itself'),
 };
 
-/** The order engines are tried in when the page names none. */
-const DEFAULT_CHAIN: readonly EngineName[] = ['hls.js', 'native'];
+/** True when the browser has Media Source Extensions (ManagedMediaSource included) that play H.264. */
+const hasMediaSource = (): boolean => {
+  const MediaSourceType =
+    (globalThis as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource ?? (globalThis as { MediaSource?: typeof MediaSource }).MediaSource;
+  return MediaSourceType?.isTypeSupported('video/mp4; codecs="avc1.42e01e"') === true;
+};
 
 /**
- * The engines to try, best first. A page's preferred engine goes first; the defaults stay behind it as fallbacks.
- *
- * @param preferred - The engine the page asked for, or null
- * @param skipped - Engines that already failed on this element
+ * The engine an element uses when the page names none: hls.js where Media Source Extensions exist, the browser's own
+ * HLS player elsewhere (iPhones before iOS 17.1). Chosen from what the browser supports, before anything plays; an
+ * element never switches engines afterwards.
  */
-export const engineChain = (preferred: EngineName | null, skipped: ReadonlySet<EngineName> = new Set()): EngineName[] =>
-  [...new Set([...(preferred ? [preferred] : []), ...DEFAULT_CHAIN])].filter((name) => !skipped.has(name));
+export const defaultEngine = (video: HTMLVideoElement): EngineName => (hasMediaSource() || !canPlayNativeHls(video) ? 'hls.js' : 'native');
 
 /**
- * Creates the first engine in the chain that can run here.
+ * Creates the designated engine.
  *
- * @returns The engine and its name, or why none can run
+ * @returns The engine, or why it can't run in this browser
  */
-export const createEngine = async (
-  chain: readonly EngineName[],
-  options: EngineOptions,
-  events: EngineEvents,
-): Promise<{ name: EngineName; engine: Engine } | { reasons: string[] }> => {
-  const reasons: string[] = [];
-  for (const name of chain) {
-    const create = await ENGINES[name](options.video);
-    if (typeof create !== 'string') return { name, engine: create(options, events) };
-    reasons.push(`${name}: ${create}`);
-  }
-  return { reasons };
+export const createEngine = async (name: EngineName, options: EngineOptions, events: EngineEvents): Promise<{ engine: Engine } | { reason: string }> => {
+  const create = await ENGINES[name](options.video);
+  return typeof create === 'string' ? { reason: create } : { engine: create(options, events) };
 };

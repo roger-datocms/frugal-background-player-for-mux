@@ -1,4 +1,4 @@
-/** A stream the micro engine can't play, but hls.js might: the engine falls back instead of failing. */
+/** A stream that needs a feature the micro engine doesn't have, such as live or encryption. */
 export class UnsupportedStreamError extends Error {}
 
 /** One rendition of a multivariant playlist. */
@@ -13,13 +13,16 @@ export type Variant = {
   audioGroup: string | null;
 };
 
-/** One media segment, on the playlist's timeline in seconds. */
-export type Segment = { uri: string; start: number; duration: number };
+/**
+ * One media segment, on the playlist's timeline in seconds. `discontinuity` counts the `EXT-X-DISCONTINUITY` tags
+ * before it: segments with the same count share one timestamp clock.
+ */
+export type Segment = { uri: string; start: number; duration: number; discontinuity: number; initUri: string | null };
 
 /** A video-on-demand media playlist. */
 export type MediaPlaylist = {
   segments: Segment[];
-  /** `EXT-X-MAP` init segment (fMP4), or null for MPEG-TS. */
+  /** The first `EXT-X-MAP` init segment (fMP4), or null for MPEG-TS. Each segment names its own. */
   initUri: string | null;
   duration: number;
 };
@@ -61,8 +64,8 @@ export const parseMultivariant = (text: string, baseUrl: string): Variant[] => {
 };
 
 /**
- * Parses a VOD media playlist. Rejects what the micro engine doesn't handle, so the element can fall back to hls.js:
- * live streams, encryption, byte ranges and discontinuities.
+ * Parses a VOD media playlist. Rejects what the micro engine doesn't handle: live streams, encryption and byte
+ * ranges. Discontinuities are kept: each one starts a new timestamp timeline.
  *
  * @param baseUrl - URL the playlist came from, to resolve relative URIs
  */
@@ -74,19 +77,22 @@ export const parseMediaPlaylist = (text: string, baseUrl: string): MediaPlaylist
   let initUri: string | null = null;
   let duration = 0;
   let pendingDuration: number | null = null;
+  let discontinuity = 0;
   for (const line of lines) {
     if (line.startsWith('#EXTINF:')) pendingDuration = Number.parseFloat(line.slice('#EXTINF:'.length));
     else if (line.startsWith('#EXT-X-MAP:')) {
       const attributes = parseAttributes(line.slice('#EXT-X-MAP:'.length));
-      if (attributes.BYTERANGE || !attributes.URI || initUri) throw new UnsupportedStreamError('unsupported EXT-X-MAP');
+      if (attributes.BYTERANGE || !attributes.URI) throw new UnsupportedStreamError('EXT-X-MAP with a byte range');
       initUri = new URL(attributes.URI, baseUrl).href;
     } else if (line.startsWith('#EXT-X-KEY:') && parseAttributes(line.slice('#EXT-X-KEY:'.length)).METHOD !== 'NONE') {
       throw new UnsupportedStreamError('encrypted stream');
-    } else if (line.startsWith('#EXT-X-BYTERANGE') || line === '#EXT-X-DISCONTINUITY' || line.startsWith('#EXT-X-GAP')) {
+    } else if (line === '#EXT-X-DISCONTINUITY') {
+      discontinuity += 1;
+    } else if (line.startsWith('#EXT-X-BYTERANGE') || line.startsWith('#EXT-X-GAP')) {
       throw new UnsupportedStreamError(`unsupported tag ${line.split(':')[0]}`);
     } else if (!line.startsWith('#')) {
       if (pendingDuration === null || !Number.isFinite(pendingDuration) || pendingDuration <= 0) throw new Error('segment without a duration');
-      segments.push({ uri: new URL(line, baseUrl).href, start: duration, duration: pendingDuration });
+      segments.push({ uri: new URL(line, baseUrl).href, start: duration, duration: pendingDuration, discontinuity, initUri });
       duration += pendingDuration;
       pendingDuration = null;
     }

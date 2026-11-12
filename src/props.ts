@@ -35,7 +35,7 @@ export type BackgroundPlayerProps = {
   maxLoopMemory?: number;
   customDomain?: string;
   debug?: boolean;
-  /** Experimental: `'micro'` tries the built-in micro engine first, with hls.js as fallback. */
+  /** Experimental: `'micro'` plays with the built-in micro engine instead of hls.js. */
   engine?: 'micro' | 'hls.js' | 'native';
 };
 

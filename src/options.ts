@@ -37,7 +37,7 @@ export type Options = {
   reducedMotion: 'poster' | 'play';
   saveData: 'poster' | 'play';
   isDebug: boolean;
-  /** The engine to try first; the default chain stays behind it as fallback. Null for the default chain. */
+  /** The engine this element uses, for good. Null for the browser's default (hls.js, or native HLS without MSE). */
   engine: EngineName | null;
 };
 

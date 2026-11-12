@@ -1,7 +1,7 @@
 import { requestPreloadSlot } from './coordinator.js';
 import {
   createEngine,
-  engineChain,
+  defaultEngine,
   MAX_DPR,
   type Engine,
   type EngineEvents,
@@ -41,15 +41,10 @@ const OBSERVER_ATTRIBUTES = ['mount-margin', 'unload-margin', 'play-threshold'];
 /** Attributes baked into a running player; changing one restarts it. */
 const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio', 'engine'];
 /**
- * Test hook, set by test suites before the page loads: `globalThis.BACKGROUND_PLAYER_TEST = { engine, isStrict }`.
- * `engine` is the default for elements without an `engine` attribute. `isStrict` makes an element use only the first
- * engine in its chain and never fall back, which proves that the engine under test played the video itself.
+ * Test hook, set by test suites before the page loads: `globalThis.BACKGROUND_PLAYER_TEST = { engine }` makes that
+ * engine the default for elements without an `engine` attribute, so every suite can run against every engine.
  */
-const testHook = (): { engine?: EngineName; isStrict?: boolean } =>
-  (globalThis as { BACKGROUND_PLAYER_TEST?: { engine?: EngineName; isStrict?: boolean } }).BACKGROUND_PLAYER_TEST ?? {};
-const isStrictEngine = (): boolean => testHook().isStrict === true;
-/** The engine an element prefers: its attribute, else the test hook's default. */
-const preferredEngine = (attribute: EngineName | null): EngineName | null => attribute ?? testHook().engine ?? null;
+const testEngine = (): EngineName | undefined => (globalThis as { BACKGROUND_PLAYER_TEST?: { engine?: EngineName } }).BACKGROUND_PLAYER_TEST?.engine;
 /** Visibility is re-evaluated at each of these shares, so any `play-threshold` is noticed within 5%. */
 const VISIBILITY_STEPS = Array.from({ length: 21 }, (_, index) => index / 20);
 /** After a failure, the element tries again by itself after these delays, then waits for the page or the visitor. */
@@ -68,6 +63,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   const shadow = host.attachShadow({ mode: 'open' });
   const sizer = document.createElement('div');
   const poster = document.createElement('img');
+  const errorBox = document.createElement('div');
 
   let options: Options = readOptions(() => null);
   let isConnected = false;
@@ -94,9 +90,6 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
 
   // Failure handling.
   let hasFailed = false;
-  /** Engines that failed on this source; the next mount tries the following one. */
-  let skippedEngines = new Set<EngineName>();
-  let engineName: EngineName | null = null;
   let failures = 0;
   let failureRetryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -139,7 +132,10 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     poster.addEventListener('error', () => {
       poster.hidden = true;
     });
-    shadow.append(document.createElement('slot'), sizer, poster);
+    errorBox.setAttribute('part', 'error');
+    errorBox.setAttribute('role', 'status');
+    errorBox.hidden = true;
+    shadow.append(document.createElement('slot'), sizer, poster, errorBox);
   };
 
   /** True unless the visitor asked for less motion or less data and the page didn't overrule it. */
@@ -305,12 +301,16 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   const clearFailure = (): void => {
     clearTimeout(failureRetryTimer);
     hasFailed = false;
+    errorBox.hidden = true;
   };
 
   const fail = (reason: string): void => {
     log('failed:', reason);
     unmount();
     hasFailed = true;
+    // Shown on the element during the alpha, so testers see what went wrong. Pages can hide it with ::part(error).
+    errorBox.textContent = `Background video error: ${reason}`;
+    errorBox.hidden = false;
     host.dispatchEvent(new CustomEvent('error', { detail: { reason } }));
     const retryDelay = FAILURE_RETRY_DELAYS_MS[failures];
     failures += 1;
@@ -330,8 +330,10 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     const element = createVideo();
     video = element;
     shadow.append(element);
-    const chain = engineChain(preferredEngine(options.engine), skippedEngines);
-    log('mounting; engines to try:', chain.join(', '));
+    // One engine per element, for good: the page's, else the default for this browser. A failure is never handed to
+    // another engine; it shows on the element, where testers see it.
+    const name = options.engine ?? testEngine() ?? defaultEngine(element);
+    log('mounting with the', name, 'engine');
 
     const engineOptions: EngineOptions = {
       source,
@@ -351,31 +353,21 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
         releasePreloadSlot?.();
         releasePreloadSlot = null;
       },
-      onFatal: (reason, canFallBack) => {
-        if (token !== mountToken) return;
-        const failed = engineName;
-        if (canFallBack && failed && !isStrictEngine() && engineChain(preferredEngine(options.engine), new Set([...skippedEngines, failed])).length) {
-          log(`${failed} failed, trying the next engine:`, reason);
-          skippedEngines.add(failed);
-          unmount();
-          update();
-          return;
-        }
-        fail(reason);
+      onFatal: (reason) => {
+        if (token === mountToken) fail(reason);
       },
     };
 
-    const result = await createEngine(isStrictEngine() ? chain.slice(0, 1) : chain, engineOptions, events);
+    const result = await createEngine(name, engineOptions, events);
     if (token !== mountToken) {
       if ('engine' in result) result.engine.destroy();
       return;
     }
     if (!('engine' in result)) {
-      fail(`No engine can play here (${result.reasons.join('; ')}).`);
+      fail(`The ${name} engine can't play in this browser: ${result.reason}.`);
       return;
     }
     const created = result.engine;
-    engineName = result.name;
     engine = created;
     if (options.preload === 'segment') {
       // Off-screen players take turns preloading. A visible one skips the queue in update().
@@ -530,7 +522,6 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (has(SOURCE_ATTRIBUTES)) {
       clearFailure();
       failures = 0;
-      skippedEngines = new Set();
       detectedRatio = null;
     }
     if (has(SOURCE_ATTRIBUTES) || has(ENGINE_ATTRIBUTES)) unmount();
@@ -549,7 +540,6 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       options = readOptions((name) => host.getAttribute(name));
       // Attributes may have changed while detached, so start from a clean slate.
       failures = 0;
-      skippedEngines = new Set();
       detectedRatio = null;
       hasObserved = false;
       isNear = false;

@@ -216,9 +216,9 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     hls.startLoad(video.currentTime);
   };
 
-  const fail = (reason: string, canFallBack: boolean): void => {
+  const fail = (reason: string): void => {
     if (isDestroyed) return;
-    events.onFatal(reason, canFallBack);
+    events.onFatal(`hls.js: ${reason}`);
   };
 
   const onError = (_: unknown, data: ErrorData): void => {
@@ -242,7 +242,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
       retryTimer = setTimeout(() => hls.startLoad(video.currentTime || -1), retryDelay);
       return;
     }
-    fail(data.details, data.type !== HlsClass.ErrorTypes.NETWORK_ERROR);
+    fail(data.details);
   };
 
   hls.on(HlsClass.Events.MANIFEST_PARSED, () => {

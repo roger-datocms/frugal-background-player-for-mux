@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SEPARATE_AUDIO_VIDEO, VIDEOS } from '../videos';
-import { addVideo, openPage, snapshot, trackRequests, waitForState, waitForTime } from './helpers';
+import { addVideo, openPage, shownError, snapshot, trackRequests, waitForState, waitForTime } from './helpers';
 
 // These run against real Mux streams, so they need the network: tagged `@mux` and run with `npm run test:mux`, apart
 // from the offline suite. The videos live in the DatoCMS test project (see test/videos.ts).
@@ -123,14 +123,17 @@ test.describe('@mux', () => {
   });
 
   test('downloads the separate audio track with include-audio', async ({ page }) => {
-    // The micro engine plays video only, so it hands this stream to hls.js.
-    await page.evaluate(() => Object.assign((globalThis as { BACKGROUND_PLAYER_TEST?: object }).BACKGROUND_PLAYER_TEST ?? {}, { isStrict: false }));
     const requests = trackRequests(page);
     const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO, 'include-audio': true }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
+    if (process.env.ENGINE === 'micro') {
+      // The micro engine plays video only, and says so on the element.
+      await waitForState(page, id, 'error', 30_000);
+      expect(await shownError(page, id)).toContain('separate audio track');
+      return;
+    }
     await waitForState(page, id, 'playing', 30_000);
     await waitForTime(page, id, 3);
     const audioPaths = await audioPlaylistPaths(page);
     expect(requests.some((url) => audioPaths.includes(new URL(url).pathname))).toBe(true);
-    expect((await snapshot(page, id)).stats?.engine).not.toBe('micro');
   });
 });

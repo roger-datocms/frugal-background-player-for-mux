@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { concat, findBox, readBaseDecodeTime, readTimescale } from '../../src/engines/micro/mp4.js';
 import { parseMediaPlaylist, parseMultivariant, UnsupportedStreamError } from '../../src/engines/micro/playlist.js';
 import { remuxSegment, type ParameterSets, type Timeline } from '../../src/engines/micro/remux.js';
+import { readSpsSize } from '../../src/engines/micro/sps.js';
 
 const fixtures = fileURLToPath(new URL('../fixtures/', import.meta.url));
 const hasFixtures = existsSync(join(fixtures, 'loop30/master.m3u8'));
@@ -45,6 +46,11 @@ describe('micro engine playlists', () => {
     expect(parseMultivariant('#EXTM3U\n#EXTINF:5,\na.ts\n#EXT-X-ENDLIST', base)).toEqual([{ uri: base, width: 0, height: 0, bitrate: 0, codecs: '', audioGroup: null }]);
   });
 
+  it('numbers the timelines that discontinuities start', () => {
+    const playlist = parseMediaPlaylist('#EXTM3U\n#EXTINF:5,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:5,\nb.ts\n#EXTINF:5,\nc.ts\n#EXT-X-ENDLIST', base);
+    expect(playlist.segments.map(({ discontinuity }) => discontinuity)).toEqual([0, 1, 1]);
+  });
+
   it('places segments on the timeline and resolves the init segment', () => {
     const playlist = parseMediaPlaylist('#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n#EXTINF:5.005,\ns0.m4s\n#EXTINF:4.5,\ns1.m4s\n#EXT-X-ENDLIST', base);
     expect(playlist.initUri).toBe('https://stream.example.com/init.mp4');
@@ -55,11 +61,10 @@ describe('micro engine playlists', () => {
     expect(playlist.duration).toBeCloseTo(9.505);
   });
 
-  it('rejects what only hls.js handles, so the element falls back', () => {
+  it('rejects what the engine doesn\'t support: live streams, encryption, byte ranges', () => {
     const reject = (body: string) => () => parseMediaPlaylist(`#EXTM3U\n${body}`, base);
     expect(reject('#EXTINF:5,\na.ts')).toThrow(UnsupportedStreamError);
     expect(reject('#EXT-X-KEY:METHOD=AES-128,URI="k"\n#EXTINF:5,\na.ts\n#EXT-X-ENDLIST')).toThrow(UnsupportedStreamError);
-    expect(reject('#EXTINF:5,\na.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:5,\nb.ts\n#EXT-X-ENDLIST')).toThrow(UnsupportedStreamError);
     expect(reject('#EXT-X-BYTERANGE:100@0\n#EXTINF:5,\na.ts\n#EXT-X-ENDLIST')).toThrow(UnsupportedStreamError);
     expect(() => parseMediaPlaylist('#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:5,\na.ts\n#EXT-X-ENDLIST', base)).not.toThrow();
   });
@@ -91,8 +96,9 @@ describe('micro engine remuxer', () => {
       if (index === 0) {
         parts.push(remuxed.init);
         expect(readTimescale(remuxed.init)).toBe(90_000);
-        // The codec string comes from the SPS; the playlist names the same profile and level.
+        // The codec string and the size come from the SPS; the playlist names the same ones.
         expect(variant.codecs).toContain(remuxed.codec);
+        expect(readSpsSize(remuxed.parameterSets.sps)).toEqual({ width: variant.width, height: variant.height });
       }
       parts.push(remuxed.media);
       const { count, durations, isFirstSync } = readTrun(remuxed.media);

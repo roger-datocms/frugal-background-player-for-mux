@@ -7,8 +7,7 @@
 //   node test/browsers/run.mjs --browser firefox [--headed] Firefox on macOS (headless unless --headed)
 //   node test/browsers/run.mjs --android                    Chrome on a running Android emulator or device
 //   node test/browsers/run.mjs --android --browser firefox  Firefox on a running Android emulator or device
-//   add --engine micro                                      to check the micro engine strictly (no fallback)
-//   add --engine micro --fallback                           to let it fall back to the next engine, as on real pages
+//   add --engine micro                                      to check the micro engine instead of the default one
 //
 // One-time setup for Safari: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow
 // remote automation. --ios also needs Xcode with an iOS Simulator runtime. Keep the Safari window visible while it
@@ -153,7 +152,7 @@ try {
 
   await call('POST', `${base}/url`, { url: `http://localhost:${PORT}/test/pages/blank.html` });
   await wait(1500);
-  if (ENGINE) await run('globalThis.BACKGROUND_PLAYER_TEST = { engine: arguments[0], isStrict: arguments[1] };', [ENGINE, !args.includes('--fallback')]);
+  if (ENGINE) await run('globalThis.BACKGROUND_PLAYER_TEST = { engine: arguments[0] };', [ENGINE]);
   const viewport = await run('return { height: innerHeight, isHidden: document.hidden, mediaSource: "MediaSource" in window ? "MediaSource" : "ManagedMediaSource" in window ? "ManagedMediaSource" : "none" };');
   console.log(`Viewport ${viewport.height} px high, ${viewport.mediaSource}${viewport.isHidden ? ', WINDOW HIDDEN: playback checks may fail' : ''}\n`);
 
@@ -161,11 +160,11 @@ try {
   const top = Math.round(viewport.height * 2.5);
   const below = await add({ src: FIXTURE, buffer: '5' }, top);
   const preloaded = await until(below, (now) => now.stats?.engine === 'native' || (now.state === 'paused' && now.stats?.bufferedAhead > 4));
-  // Browsers without usable Media Source Extensions (iPhones before iOS 17.1) play through the native fallback.
+  // Without ENGINE, browsers without usable Media Source Extensions (iPhones before iOS 17.1) play natively.
   const isNative = preloaded.stats?.engine === 'native';
   console.log(`Engine: ${preloaded.stats?.engine}\n`);
-  // Firefox's WebDriver runs scripts in a sandbox, so the strict test hook may not reach the page; check the result.
-  if (ENGINE && !args.includes('--fallback')) check(`plays with the ${ENGINE} engine`, preloaded.stats?.engine === ENGINE, `engine ${preloaded.stats?.engine}`);
+  // Firefox's WebDriver runs scripts in a sandbox, so the test hook may not reach the page; the attribute does.
+  if (ENGINE) check(`plays with the ${ENGINE} engine`, preloaded.stats?.engine === ENGINE, `engine ${preloaded.stats?.engine}`);
   if (isNative) skip('preloads one segment while off-screen and paused', NATIVE_REASON);
   else check('preloads one segment while off-screen and paused', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time < 0.2, `state ${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
   await run('scrollTo(0, arguments[0])', [top - 40]);

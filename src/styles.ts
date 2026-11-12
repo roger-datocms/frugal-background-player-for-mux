@@ -52,6 +52,24 @@ video[data-shown] {
   object-fit: var(--background-video-object-fit, cover);
   object-position: var(--background-video-object-position, center);
 }
+/* Alpha: what went wrong, on the element itself. Pages can restyle or hide it with ::part(error). */
+[part='error'] {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-left: 3px solid #e5484d;
+  border-radius: 6px;
+  background: rgb(17 17 17 / 0.85);
+  color: #fff;
+  font: 12px/1.4 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+[part='error'][hidden] {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   video {
     transition: none;

@@ -1,5 +1,6 @@
 // Checks the micro engine's remuxer against real Mux streams: every rendition, every segment of the test videos.
 // For each rendition it remuxes all segments and checks that:
+// - the size read from the SPS matches the playlist's,
 // - the frame count of every segment matches ffprobe's count of the source,
 // - no segment overlaps the previous one (gaps are reported: they come from the source, and players skip them),
 // - ffmpeg decodes the whole remuxed rendition without one error.
@@ -12,6 +13,7 @@ import { join } from 'node:path';
 import { concat, findBox, readBaseDecodeTime } from '../src/engines/micro/mp4.ts';
 import { parseMediaPlaylist, parseMultivariant } from '../src/engines/micro/playlist.ts';
 import { remuxSegment, type ParameterSets, type Timeline } from '../src/engines/micro/remux.ts';
+import { readSpsSize } from '../src/engines/micro/sps.ts';
 import { VIDEOS } from '../test/videos.ts';
 
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : Object.values(VIDEOS);
@@ -49,7 +51,11 @@ for (const id of ids) {
         const remuxed = remuxSegment(ts, segment, variant, index + 1, parameterSets, timeline);
         parameterSets = remuxed.parameterSets;
         timeline = remuxed.timeline;
-        if (index === 0) parts.push(remuxed.init);
+        if (index === 0) {
+          parts.push(remuxed.init);
+          const size = readSpsSize(remuxed.parameterSets.sps);
+          if (size?.width !== variant.width || size?.height !== variant.height) problems.push(`SPS says ${size?.width}×${size?.height}`);
+        }
         parts.push(remuxed.media);
         const durations = trunDurations(remuxed.media);
         frames += durations.length;

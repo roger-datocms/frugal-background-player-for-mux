@@ -24,9 +24,8 @@ export type EngineEvents = {
   /**
    * Playback can't continue.
    *
-   * @param canFallBack - The failure is one the next engine in line may not share (unlike a missing video)
    */
-  onFatal: (reason: string, canFallBack: boolean) => void;
+  onFatal: (reason: string) => void;
   log: (...args: unknown[]) => void;
 };
 

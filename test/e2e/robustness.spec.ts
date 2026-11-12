@@ -6,6 +6,7 @@ import { addVideo, openPage, snapshot, trackSegments, waitForState, waitForTime,
 
 const LONG = '/test/fixtures/long45/master.m3u8';
 const GAPS = '/test/fixtures/gap15/master.m3u8';
+const BIG_HOLE = '/test/fixtures/hole3/master.m3u8';
 
 /** How often each segment was requested. */
 const countsOf = (segments: readonly SegmentRequest[]): Map<number, number> =>
@@ -63,8 +64,6 @@ test('rides out a two-second network outage without an error or a second downloa
 
 test('retries a segment that fails with a server error, on the same engine', async ({ page }) => {
   await openPage(page);
-  // Real pages fall back; this test checks that a passing server error doesn't make the engine give up.
-  await page.evaluate(() => Object.assign((globalThis as { BACKGROUND_PLAYER_TEST?: object }).BACKGROUND_PLAYER_TEST ?? {}, { isStrict: false }));
   let isFailed = false;
   await page.route('**/long45/v0/seg3.ts', (route) => {
     if (isFailed) return route.continue();
@@ -82,11 +81,22 @@ test('retries a segment that fails with a server error, on the same engine', asy
   if (engine !== 'native') expect(countsOf(segments).get(0)).toBe(1);
 });
 
-test('plays across small holes between segments', async ({ page }) => {
+test('plays across holes between segments', async ({ page }) => {
   await openPage(page);
   const id = await addVideo(page, { src: GAPS, priority: true });
   await waitForState(page, id, 'playing');
-  // Past both 0.2 s holes, at 5 s and 10.2 s.
+  // Past a 0.2 s hole at 5 s and a 0.8 s hole at 10.2 s.
   await waitForTime(page, id, 12, 30_000);
   expect((await snapshot(page, id)).state).toBe('playing');
+});
+
+test('plays past a 3 s hole in the media, on its own', async ({ page }) => {
+  await openPage(page);
+  const id = await addVideo(page, { src: BIG_HOLE, priority: true });
+  await waitForState(page, id, 'playing');
+  // The first segment ends at 5 s, the second starts at 8 s.
+  await waitForTime(page, id, 9, 30_000);
+  const now = await snapshot(page, id);
+  expect(now.state).toBe('playing');
+  expect(now.events.filter((event) => event.startsWith('error: '))).toEqual([]);
 });

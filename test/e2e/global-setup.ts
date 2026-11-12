@@ -6,6 +6,6 @@ import { fileURLToPath } from 'node:url';
 export default (): void => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   // The newest fixture: an older checkout's fixtures get regenerated with it.
-  if (existsSync(`${root}test/fixtures/gap15/master.m3u8`)) return;
+  if (existsSync(`${root}test/fixtures/hole3/master.m3u8`)) return;
   execFileSync('bash', [`${root}scripts/make-fixtures.sh`], { stdio: 'inherit' });
 };

@@ -23,8 +23,9 @@ import { remuxSegment, type ParameterSets, type Timeline } from './remux.js';
  * Source Extensions. MPEG-TS segments (Mux Plus, which DatoCMS uses) are remuxed on the fly, video only; fMP4
  * segments (Mux Basic and Premium) pass through untouched.
  *
- * It handles one shape of stream well, and reports anything else as a fallback-able failure, so the element moves
- * on to hls.js: live streams, encryption, discontinuities, codecs other than H.264.
+ * It plays video-on-demand H.264 streams on its own, with no other engine behind it. What it doesn't support (live
+ * streams, encryption, byte ranges, codecs other than H.264, a separate audio track) it reports as an error that the
+ * element shows, so alpha testers see it.
  */
 
 /** Back buffer for loops too large to keep whole. It matches the hls.js engine. */
@@ -35,6 +36,10 @@ const FROZEN_CHECK_MS = 1000;
 const EDGE_SECONDS = 0.05;
 /** A stalled playhead with less than this left in its buffered range counts as standing before a hole. */
 const HOLE_EDGE_SECONDS = 0.25;
+/** Holes up to this size are jumped at once; larger ones once the segments around them are known to be in. */
+const MAX_HOLE_SECONDS = 2;
+/** Seconds a playhead may stay frozen with data ahead before the engine gives up, so the next engine can take over. */
+const FROZEN_LIMIT_CHECKS = 5;
 /** A segment downloaded more often than this within the window means the loader runs in circles. */
 const MAX_REPEATS = 2;
 const REPEAT_WINDOW_MS = 10_000;
@@ -100,6 +105,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   let isRetryPending = false;
   let frozenTimer: ReturnType<typeof setInterval> | undefined;
   let lastCheckedTime = -1;
+  let frozenChecks = 0;
 
   // Renditions, lowest bitrate first, and the quality policy over them.
   let levels: (Variant & { order: number })[] = [];
@@ -111,11 +117,12 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   let hasChosenLevel = false;
   let keepsLoop = false;
   const playlists = new Map<number, Promise<MediaPlaylist>>();
-  const initSegments = new Map<number, Promise<Uint8Array>>();
-  const parameterSets = new Map<number, ParameterSets>();
+  const initSegments = new Map<string, Promise<Uint8Array>>();
+  const parameterSets = new Map<string, ParameterSets>();
   /** The stream's clock, from the first segment: every later segment and rendition joins it without gaps. */
-  let timeline: Timeline | null = null;
-  let fmp4Offset: number | null = null;
+  /** The stream's clocks, one per discontinuity, each from its first segment: later segments join it without gaps. */
+  const timelines = new Map<number, Timeline>();
+  const fmp4Offsets = new Map<number, number>();
 
   // What the SourceBuffer holds.
   const mediaSource = new MediaSourceType();
@@ -123,6 +130,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   let sourceBuffer: SourceBuffer | null = null;
   let bufferType: string | null = null;
   let bufferLevel = -1;
+  let bufferInitKey: string | null = null;
   let sequence = 0;
   let segments = 0;
   let bytes = 0;
@@ -135,20 +143,19 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   const downloads = new Map<string, number[]>();
   let currentPlaylist: MediaPlaylist | null = null;
 
-  const fail = (reason: string, canFallBack: boolean): void => {
+  const fail = (reason: string): void => {
     if (isDestroyed || isFailed) return;
     isFailed = true;
     clearTimeout(retryTimer);
     abort.abort();
-    events.onFatal(`micro: ${reason}`, canFallBack);
+    events.onFatal(`micro: ${reason}`);
   };
 
   /** Turns an exception into the right kind of failure. */
   const failWith = (error: unknown): void => {
     if (isDestroyed || abort.signal.aborted) return;
-    if (error instanceof UnsupportedStreamError) fail(`unsupported stream: ${error.message}`, true);
-    else if (error instanceof HttpError && error.status >= 400 && error.status < 500) fail(error.message, false);
-    else fail(error instanceof Error ? error.message : String(error), true);
+    if (error instanceof UnsupportedStreamError) fail(`unsupported stream: ${error.message}`);
+    else fail(error instanceof Error ? error.message : String(error));
   };
 
   const fetchBytes = async (url: string): Promise<{ data: Uint8Array; milliseconds: number }> => {
@@ -193,12 +200,12 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     return playlist;
   };
 
-  const initFor = (level: number, uri: string): Promise<Uint8Array> => {
-    let init = initSegments.get(level);
+  const initFor = (uri: string): Promise<Uint8Array> => {
+    let init = initSegments.get(uri);
     if (!init) {
       init = fetchBytes(uri).then(({ data }) => data);
-      initSegments.set(level, init);
-      init.catch(() => initSegments.delete(level));
+      initSegments.set(uri, init);
+      init.catch(() => initSegments.delete(uri));
     }
     return init;
   };
@@ -231,13 +238,18 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     forgetEvicted();
   };
 
-  /** Makes the SourceBuffer accept a rendition: creates it, or switches its type and appends the new init segment. */
-  const prepareBuffer = async (type: string, level: number, init: Uint8Array): Promise<void> => {
+  /**
+   * Makes the SourceBuffer accept a segment: creates it, or switches its type, and appends the init segment whenever
+   * it changes: a new rendition, a discontinuity, new parameter sets.
+   *
+   * @param initKey - Identifies the init segment's content
+   */
+  const prepareBuffer = async (type: string, level: number, initKey: string, init: Uint8Array): Promise<void> => {
     if (!sourceBuffer) {
       if (!MediaSourceType.isTypeSupported(type)) throw new UnsupportedStreamError(`${type} not supported`);
       sourceBuffer = mediaSource.addSourceBuffer(type);
       sourceBuffer.mode = 'segments';
-      sourceBuffer.addEventListener('error', () => fail('SourceBuffer error', true));
+      sourceBuffer.addEventListener('error', () => fail('SourceBuffer error'));
       // ManagedMediaSource (Safari) evicts on its own and says so here.
       sourceBuffer.addEventListener('bufferedchange', (event) => {
         if (!(event as Event & { removedRanges?: TimeRanges }).removedRanges?.length || !forgetEvicted()) return;
@@ -251,10 +263,11 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       sourceBuffer.changeType(type);
       bufferType = type;
     }
-    if (level !== bufferLevel) {
+    if (initKey !== bufferInitKey) {
       await append(init);
-      bufferLevel = level;
+      bufferInitKey = initKey;
     }
+    bufferLevel = level;
   };
 
   /** The `video/mp4` type of an fMP4 variant. Its own audio group lives elsewhere, so its audio codecs don't count. */
@@ -273,7 +286,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
    */
   const assertOnTimeline = (index: number, segment: { start: number }, start: number): void => {
     if (Math.abs(start - segment.start) > 1 + segment.start * 0.01) {
-      throw new UnsupportedStreamError(`segment ${index} sits at ${start.toFixed(2)} s, the playlist says ${segment.start.toFixed(2)} s`);
+      throw new Error(`segment ${index} sits at ${start.toFixed(2)} s, the playlist says ${segment.start.toFixed(2)} s`);
     }
   };
 
@@ -289,7 +302,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       const to = Math.min(start + duration, buffered.end(range));
       if (to > from && (!best || to - from > best.to - best.from)) best = { from, to };
     }
-    if (!best) throw new UnsupportedStreamError(`segment ${index} left nothing in the buffer`);
+    if (!best) throw new Error(`segment ${index} left nothing in the buffer`);
     return (best.from + best.to) / 2;
   };
 
@@ -297,10 +310,10 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   const loadSegment = async (index: number, level: number, playlist: MediaPlaylist): Promise<void> => {
     const segment = playlist.segments[index]!;
     // A guard against downloading in circles, which would bill the same seconds again and again.
-    if (appended.has(index)) throw new UnsupportedStreamError(`segment ${index} requested while buffered`);
+    if (appended.has(index)) throw new Error(`segment ${index} requested while buffered`);
     const now = performance.now();
     const recent = (downloads.get(`${level}:${index}`) ?? []).filter((at) => now - at < REPEAT_WINDOW_MS);
-    if (recent.length >= MAX_REPEATS) throw new UnsupportedStreamError(`segment ${index} downloaded ${recent.length} times in ${REPEAT_WINDOW_MS / 1000} s`);
+    if (recent.length >= MAX_REPEATS) throw new Error(`segment ${index} downloaded ${recent.length} times in ${REPEAT_WINDOW_MS / 1000} s`);
     downloads.set(`${level}:${index}`, [...recent, now]);
     const { data, milliseconds } = await fetchBytes(segment.uri);
     if (isDestroyed) return;
@@ -313,14 +326,15 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
 
     const variant = levels[level]!;
     let start = segment.start;
-    if (playlist.initUri) {
-      const init = await initFor(level, playlist.initUri);
-      await prepareBuffer(fmp4Type(variant), level, init);
-      // One offset for the whole stream, from the first segment: the packager's clock stays continuous across
-      // segments and renditions, where the playlist's rounded durations would leave gaps.
+    if (segment.initUri) {
+      const init = await initFor(segment.initUri);
+      await prepareBuffer(fmp4Type(variant), level, segment.initUri, init);
+      // One offset per discontinuity, from its first segment: the packager's clock stays continuous across segments
+      // and renditions, where the playlist's rounded durations would leave gaps.
       const timescale = readTimescale(init);
       const decodeTime = readBaseDecodeTime(data);
-      fmp4Offset ??= timescale && decodeTime !== null ? segment.start - decodeTime / timescale : 0;
+      if (!fmp4Offsets.has(segment.discontinuity)) fmp4Offsets.set(segment.discontinuity, timescale && decodeTime !== null ? segment.start - decodeTime / timescale : 0);
+      const fmp4Offset = fmp4Offsets.get(segment.discontinuity)!;
       if (timescale && decodeTime !== null) start = decodeTime / timescale + fmp4Offset;
       assertOnTimeline(index, segment, start);
       if (sourceBuffer!.timestampOffset !== fmp4Offset) {
@@ -329,12 +343,14 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       }
       await append(data);
     } else {
-      const remuxed = remuxSegment(data, segment, variant, (sequence += 1), parameterSets.get(level) ?? null, timeline);
-      parameterSets.set(level, remuxed.parameterSets);
-      timeline = remuxed.timeline;
+      const setsKey = `${level}:${segment.discontinuity}`;
+      const remuxed = remuxSegment(data, segment, variant, (sequence += 1), parameterSets.get(setsKey) ?? null, timelines.get(segment.discontinuity) ?? null);
+      parameterSets.set(setsKey, remuxed.parameterSets);
+      timelines.set(segment.discontinuity, remuxed.timeline);
       start = (readBaseDecodeTime(remuxed.media) ?? 0) / 90_000;
       assertOnTimeline(index, segment, start);
-      await prepareBuffer(`video/mp4; codecs="${remuxed.codec}"`, level, remuxed.init);
+      const { sps, pps } = remuxed.parameterSets;
+      await prepareBuffer(`video/mp4; codecs="${remuxed.codec}"`, level, `${level}:${[sps, ...pps].map((set) => set.join('.')).join('|')}`, remuxed.init);
       await append(remuxed.media);
     }
     appended.set(index, { start, probe: probeOf(index, start, segment.duration) });
@@ -468,7 +484,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
           }, delay);
           return;
         }
-        fail(error instanceof NetworkError ? `network: ${error.message}` : error.message, false);
+        fail(error instanceof NetworkError ? `network: ${error.message}` : error.message);
         return;
       }
       failWith(error);
@@ -484,9 +500,19 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     const time = video.currentTime;
     const isFrozen = time === lastCheckedTime && !video.paused && !video.seeking && !video.ended && video.readyState >= HTMLMediaElement.HAVE_METADATA;
     lastCheckedTime = time;
-    if (!isFrozen) return;
+    if (!isFrozen) {
+      frozenChecks = 0;
+      return;
+    }
     if (skipHole(time)) return;
-    if (bufferedAhead(video.buffered, time) < STALL_BUFFER_SECONDS) return;
+    const hasDataAhead = bufferedAhead(video.buffered, time) >= STALL_BUFFER_SECONDS || Array.from({ length: video.buffered.length }, (_, range) => video.buffered.start(range)).some((start) => start > time);
+    if (!hasDataAhead) return;
+    // A watchdog: frozen with data ahead that seeking doesn't release. Reported as an error, never a silent freeze.
+    frozenChecks += 1;
+    if (frozenChecks >= FROZEN_LIMIT_CHECKS) {
+      fail(`playhead frozen at ${time.toFixed(3)} s for ${frozenChecks} s with data ahead`);
+      return;
+    }
     events.log(`playhead frozen at ${time.toFixed(3)} with data ahead; seeking in place`);
     video.currentTime = time;
   };
@@ -519,11 +545,21 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       const start = buffered.start(index);
       // Well inside a range: no hole here. Chromium stalls a few frames before a range ends, hence the margin.
       if (start <= time && buffered.end(index) - time > HOLE_EDGE_SECONDS) return false;
-      if (start > time && start - time <= START_GAP_SECONDS && (next === null || start < next)) next = start;
+      if (start > time && (next === null || start < next)) next = start;
     }
-    if (next === null) return false;
+    // A small hole is always jumped. A larger one only when every segment around it is in the buffer: then the hole
+    // is in the media itself. Otherwise a segment is still missing, and the loader fetches it instead.
+    if (next === null || (next - time > MAX_HOLE_SECONDS && !isHoleInMedia(time, next))) return false;
     events.log(`skipping a ${(next - time).toFixed(3)} s gap`);
     video.currentTime = next;
+    return true;
+  };
+
+  /** True when every segment from `from` to `to` is in the buffer, so a hole between them comes from the media. */
+  const isHoleInMedia = (from: number, to: number): boolean => {
+    if (!currentPlaylist) return false;
+    const last = Math.min(currentIndex(currentPlaylist, to), currentPlaylist.segments.length - 1);
+    for (let index = currentIndex(currentPlaylist, from); index <= last; index += 1) if (!appended.has(index)) return false;
     return true;
   };
 
@@ -542,7 +578,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   };
 
   const onTimeUpdate = (): void => void pump();
-  const onVideoError = (): void => fail(`video error ${video.error?.code ?? ''} ${video.error?.message ?? ''}`.trim(), true);
+  const onVideoError = (): void => fail(`video error ${video.error?.code ?? ''} ${video.error?.message ?? ''}`.trim());
 
   video.addEventListener('waiting', onWaiting);
   video.addEventListener('timeupdate', onTimeUpdate);
@@ -554,7 +590,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     const [text] = await Promise.all([fetchText(url), mediaSource.readyState === 'open' ? Promise.resolve() : once(mediaSource, 'sourceopen')]);
     if (isDestroyed) return;
     const variants = parseMultivariant(text, url).map((variant, order) => ({ ...variant, order }));
-    // Video only: a page that wants the separate audio track gets hls.js.
+    // Video only, for now: a separate audio track is a feature this engine doesn't have yet.
     if (options.isAudioIncluded && variants.some((variant) => variant.audioGroup)) throw new UnsupportedStreamError('separate audio track requested');
     levels = [...variants].sort((a, b) => a.bitrate - b.bitrate);
     firstLevel = levels.findIndex((level) => level.order === 0);
@@ -566,7 +602,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     void pump();
   };
   setUp().catch((error: unknown) => {
-    if (error instanceof NetworkError) fail(`network: ${error.message}`, false);
+    if (error instanceof NetworkError) fail(`network: ${error.message}`);
     else failWith(error);
   });
 
@@ -579,6 +615,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       isPlaying = shouldPlay;
       clearInterval(frozenTimer);
       lastCheckedTime = -1;
+      frozenChecks = 0;
       if (shouldPlay) {
         frozenTimer = setInterval(unfreeze, FROZEN_CHECK_MS);
         wantsLoad = true;
