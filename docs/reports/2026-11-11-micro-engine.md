@@ -74,7 +74,7 @@ All runs used the micro engine strictly, unless noted.
 | Safari, iOS 26.2 simulator (ManagedMediaSource) | all checks pass |
 | Safari 27, macOS | all passed before the review fixes; the re-run hit a locked screen (see below) |
 | Safari, iOS 17.5 simulator, with fallback | micro declines, the video plays through native HLS |
-| 10-minute soak, 4 real DatoCMS loops, Chromium and WebKit | 25 requests, one per segment; no freeze; no error |
+| 10-minute soak, 4 real DatoCMS loops at once, Chromium, Firefox and WebKit | 25 requests in each, one per segment, all within 51 s; no freeze; no error. hls.js: identical |
 | The default hls.js engine, same suites | all pass |
 
 The offline suite includes 15 new robustness tests (`test/e2e/robustness.spec.ts`), which every engine must pass. Four of
