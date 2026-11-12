@@ -1,5 +1,8 @@
 # One engine per element; the micro engine is an opt-in experiment
 
+Amended 2026-11-12: a failed engine now falls back to the browser's own players, never to another streaming engine.
+See `2026-11-12-browser-native-fallbacks.md`.
+
 ## Context
 
 The element played every stream through hls.js: 185 kB gzipped, loaded when the first video comes near. Most of it

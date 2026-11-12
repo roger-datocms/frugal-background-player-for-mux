@@ -96,6 +96,22 @@ test.describe('@mux', () => {
     expect((await snapshot(page, uncapped)).hasVideo).toBe(true);
   });
 
+  test('falls back to a Mux MP4 file when the stream fails', async ({ page }) => {
+    await page.route(`**/${VIDEOS.short}.m3u8*`, (route) => route.fulfill({ status: 404, body: 'gone' }));
+    const id = await addVideo(page, { 'playback-id': VIDEOS.short, priority: true, debug: true }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
+    await waitForState(page, id, 'playing', 60_000);
+    const { stats, events } = await snapshot(page, id);
+    expect(stats?.engine).toBe('mp4');
+    // 640×360: the 480p file is the smallest that fills it at 1×, the 1080p one at 2×.
+    const { currentSrc, dpr } = await page.evaluate(
+      (id) => ({ currentSrc: (document.getElementById(id) as HTMLElement & { video: HTMLVideoElement }).video.currentSrc, dpr: devicePixelRatio }),
+      id,
+    );
+    expect(currentSrc).toBe(`https://stream.mux.com/${VIDEOS.short}/${dpr > 1.4 ? 'high' : 'medium'}.mp4`);
+    expect(events.filter((event) => event.startsWith('debug: ')).at(-1)).toMatch(/→ mp4$/);
+    expect(events.some((event) => event.startsWith('error: '))).toBe(false);
+  });
+
   test('reports an unknown playback ID as an error', async ({ page }) => {
     const id = await addVideo(page, { 'playback-id': 'thisPlaybackIdDoesNotExist0000000000' });
     await waitForState(page, id, 'error', 60_000);
@@ -124,10 +140,11 @@ test.describe('@mux', () => {
 
   test('downloads the separate audio track with include-audio', async ({ page }) => {
     const requests = trackRequests(page);
-    const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO, 'include-audio': true }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
-    if (process.env.ENGINE === 'micro') {
-      // The micro engine plays video only, and says so on the element.
-      await waitForState(page, id, 'error', 30_000);
+    const isMicro = process.env.ENGINE === 'micro';
+    const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO, 'include-audio': true, ...(isMicro && { debug: true }) }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
+    if (isMicro) {
+      // The micro engine plays video only: it hands over to the browser's own players, and debug says why.
+      await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
       expect(await shownError(page, id)).toContain('separate audio track');
       return;
     }

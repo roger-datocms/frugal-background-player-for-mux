@@ -44,6 +44,16 @@ export type StateChangeDetail = { state: PlayerState; previous: PlayerState | nu
 
 /** `detail` of the element's `error` event. */
 export type ErrorDetail = { reason: string };
+/**
+ * Fired with `debug` on, for the page's own error reporting: `fallback` when an engine failed and the next one took
+ * over, `failure` when the last one failed too.
+ */
+export type DebugDetail = {
+  type: 'fallback' | 'failure';
+  reason: string;
+  engine: 'micro' | 'hls.js' | 'native' | 'mp4';
+  nextEngine: 'native' | 'mp4' | null;
+};
 
 /** Every prop, with its attribute. Kept in step with `OBSERVED_ATTRIBUTES` by a unit test. */
 export const PROP_ATTRIBUTES = {

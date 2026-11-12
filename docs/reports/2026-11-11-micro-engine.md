@@ -13,8 +13,8 @@ not. The longer goal is an engine reliable enough to offer its MPEG-TS support t
 - It passes every automated test hls.js passes: 214 browser tests, run against each engine.
 - It passes on real phones (BrowserStack): Safari on iOS 17 and 26, Chrome on Android 11 to 15, Samsung Internet on
   Android 11 and 14, and Chrome on iOS 17 and 26, which uses the same web view as in-app browsers.
-- It stands alone. An element never hands a stream to another engine; what the micro engine can't play shows as an
-  error on the element.
+- It stands alone: it never hands a stream to hls.js. Since 2026-11-12, what it can't play falls back to the
+  browser's own players (native HLS, then Mux's MP4 file), and `debug` shows each fallback on the element.
 - It has not met real traffic yet: other encoders, odd assets, browsers we haven't run. That is why it stays opt-in.
 
 Before shipping, decide the open questions at the end. Make it the default only after alpha use without incidents.
@@ -24,8 +24,9 @@ Before shipping, decide the open questions at the end. Make it the default only 
 1. **One engine per element** (`src/engines/`). Each engine implements one `Engine` interface. The element uses the
    engine its `engine` attribute names, or by default hls.js (native HLS where Media Source Extensions are missing).
    It never switches. Shared buffering and quality constants live in `engines/policy.ts`.
-2. **Visible errors.** A failure fires `error` and, during the alpha, shows the reason in a small box on the element
-   (`::part(error)`), so testers see it. Pages can hide it.
+2. **Visible errors.** A total failure fires `error` and shows the reason on the poster (`::part(error)`). With
+   `debug`, every fallback shows there too and fires a `debug` event (decided 2026-11-12, see
+   `docs/adr/2026-11-12-browser-native-fallbacks.md`).
 3. **The micro engine** (`src/engines/micro/`, 7.7 kB gzipped):
    - `playlist.ts`: parses the playlists. Rejects live streams, encryption and byte ranges. Keeps discontinuities.
    - `remux.ts` and `sps.ts`: rewrap MPEG-TS H.264 into fragmented MP4, video only, and read the picture size from
@@ -131,7 +132,8 @@ The breaker allows one extra download per loop pass. hls.js has the same exposur
    own HLS player there, chosen before playing, as the default does.
 2. ~~**Samsung Internet and iOS in-app browsers**~~ Answered 2026-11-12: the testing skill now drives BrowserStack's
    WebDriver sessions (`launchWebDriver`). Samsung Internet and Chrome on iOS pass.
-3. **The error box:** keep it on for every visitor during the alpha, or show it only with `debug`?
+3. ~~**The error box**~~ Answered 2026-11-12: it shows on a total failure for everyone, and at every fallback with
+   `debug`. `debug` adds information and never changes behavior.
 
 ## Reproduce
 

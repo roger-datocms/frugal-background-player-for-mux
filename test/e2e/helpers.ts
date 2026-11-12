@@ -69,6 +69,10 @@ export const addVideo = async (page: Scope, attributes: Attributes, { top = 0, s
       const events: string[] = [];
       element.addEventListener('statechange', (event) => events.push((event as CustomEvent).detail.state));
       element.addEventListener('error', (event) => events.push(`error: ${(event as unknown as CustomEvent).detail.reason}`));
+      element.addEventListener('debug', (event) => {
+        const { type, engine, nextEngine } = (event as CustomEvent).detail;
+        events.push(`debug: ${type} ${engine} → ${nextEngine}`);
+      });
       Object.assign(element, { recordedEvents: events });
       document.body.style.minHeight = `${Math.max(document.body.offsetHeight, top + 4000)}px`;
       document.body.append(element);

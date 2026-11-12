@@ -163,6 +163,8 @@ Each component renders one `<background-player>` tag. It passes `class`, `style`
     <div class="sizer">                  ← height from `aspect-ratio`, if your CSS sets none
     <img part="poster">
     <video part="video">                 ← added near the viewport; fades in over the poster
+    <div part="error">                   ← why the video can't play
+    <button part="play">                 ← shown while the browser blocks autoplay
 </background-player>
 ```
 
@@ -179,7 +181,8 @@ Each component renders one `<background-player>` tag. It passes `class`, `style`
 .hero-video::part(poster),
 .hero-video::part(video) { filter: brightness(0.8); }
 .hero-video:state(playing) { outline: 2px solid lime; }
-.hero-video::part(error) { display: none; }   /* the alpha shows errors on the element */
+.hero-video::part(play) { background: rebeccapurple; }
+.hero-video::part(error) { display: none; }   /* hides the error on the poster */
 ```
 
 In Svelte, style a component's class with `:global(.hero-video)`.
@@ -210,8 +213,8 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `play-threshold` | Number | Default: `0.5`<br>`0.01` to `1`, e.g. `0.75`<br>Share of the element on screen needed to play |
 | `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
 | `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
-| `debug` | Boolean | Default: off<br>`true`: logs to `console.debug` |
-| `engine` | String | Default: hls.js<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>Without Media Source Extensions (iPhones before iOS 17.1), either becomes the browser's own HLS player. An element never switches engines after that. What its engine can't play (micro: live, encryption, codecs other than H.264) shows as an error on the element |
+| `debug` | Boolean | Default: off<br>`true`: changes nothing, adds information: logs to `console.debug`, shows every fallback on the element, and fires `debug` events |
+| `engine` | String | Default: hls.js<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>Without Media Source Extensions (iPhones before iOS 17.1), either becomes the browser's own HLS player |
 
 `reduced-motion` and `save-data` default to playing for everyone. Set them to `poster` for better accessibility.
 
@@ -225,18 +228,21 @@ React's ref is the element. Vue exposes it as `element` on a template ref; Svelt
 | `video` | The inner `<video>`, or `null` |
 | `play()`, `pause()` | Remove or set `paused` |
 | `statechange` event | `detail` is `{ state, previous }` |
-| `error` event | `detail.reason` says what failed |
+| `error` event | Every fallback failed too. `detail.reason` says why |
+| `debug` event | With `debug` only. `detail` is `{ type, reason, engine, nextEngine }`. `type` is `fallback` or `failure`. Send it to your error reporter |
 
-Callbacks: `onStateChange` and `onError` in React, `@state-change` and `@error` in Vue, `onstatechange` and `onerror` in Svelte. The state callback also fires on mount, with `previous: null`. In Astro, add a listener in a `<script>`.
+Callbacks: `onStateChange`, `onError` and `onDebug` in React, `@state-change`, `@error` and `@debug` in Vue, `onstatechange`, `onerror` and `ondebug` in Svelte. The state callback also fires on mount, with `previous: null`. In Astro, add a listener in a `<script>`.
 
 - `idle`: no player yet, or no source.
 - `static`: the visitor prefers less motion or data, and you set `poster` for it.
 - `loading`: fetching the first frame.
 - `paused`: ready, off screen, or paused by the page.
 - `playing`
-- `blocked`: the browser refused autoplay, as iOS Low Power Mode does. The next tap starts it.
+- `blocked`: the browser refused autoplay, as iOS Low Power Mode does. A play button shows; any tap starts the video.
 - `ended`: a `no-loop` video finished.
-- `error`: playback failed. The poster stays. The element retries after 5 s and 30 s, on reconnect, and on scrolling back.
+- `error`: every engine failed. The poster stays, with the reason on it. The element retries after 5 s and 30 s, on reconnect, and on scrolling back.
+
+When an engine fails, the element falls back to the browser's own players: native HLS where the browser has it, then Mux's MP4 file for the size (`high.mp4`, `medium.mp4` or `low.mp4`; DatoCMS always creates them). The video restarts from the beginning, and its quality stays fixed.
 
 ## Limits
 

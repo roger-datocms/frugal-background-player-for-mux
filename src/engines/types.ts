@@ -1,7 +1,7 @@
 import type { Source } from '../mux.js';
 
-/** The engines a page can choose between. */
-export type EngineName = 'micro' | 'hls.js' | 'native';
+/** The engines: `micro`, `hls.js` and `native` a page can choose; `mp4` is only a fallback. */
+export type EngineName = 'micro' | 'hls.js' | 'native' | 'mp4';
 
 export type EngineOptions = {
   source: Source;
@@ -21,10 +21,7 @@ export type EngineOptions = {
 export type EngineEvents = {
   /** The first segment is buffered. */
   onPreloaded: () => void;
-  /**
-   * Playback can't continue.
-   *
-   */
+  /** Playback can't continue with this engine. */
   onFatal: (reason: string) => void;
   log: (...args: unknown[]) => void;
 };

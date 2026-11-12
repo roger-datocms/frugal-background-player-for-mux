@@ -52,9 +52,10 @@ video[data-shown] {
   object-fit: var(--background-video-object-fit, cover);
   object-position: var(--background-video-object-position, center);
 }
-/* Alpha: what went wrong, on the element itself. Pages can restyle or hide it with ::part(error). */
+/* What went wrong, on the element itself. Pages can restyle or hide it with ::part(error). */
 [part='error'] {
   position: absolute;
+  z-index: 1;
   left: 8px;
   bottom: 8px;
   max-width: calc(100% - 16px);
@@ -68,6 +69,36 @@ video[data-shown] {
   overflow-wrap: anywhere;
 }
 [part='error'][hidden] {
+  display: none;
+}
+/* Shown only while the browser refuses autoplay. Pages can restyle or hide it with ::part(play). */
+[part='play'] {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(17 17 17 / 0.6);
+  color: #fff;
+  cursor: pointer;
+}
+[part='play'] svg {
+  display: block;
+  width: 32px;
+  height: 32px;
+  margin: auto;
+  fill: currentColor;
+}
+[part='play']:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+[part='play'][hidden] {
   display: none;
 }
 @media (prefers-reduced-motion: reduce) {

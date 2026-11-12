@@ -81,9 +81,29 @@ test('reports blocked autoplay, and starts on the next tap', async ({ page }) =>
   await waitForState(page, id, 'paused');
   await page.evaluate((id) => document.getElementById(id)!.removeAttribute('paused'), id);
   await waitForState(page, id, 'blocked');
+  const playButton = page.locator(`#${id}`).getByRole('button', { name: 'Play video' });
+  await expect(playButton).toBeVisible();
   await page.mouse.click(1000, 600);
   await waitForState(page, id, 'playing');
+  await expect(playButton).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test('shows a play button while autoplay is blocked, and starts on it', async ({ page }) => {
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    let isAllowed = false;
+    document.addEventListener('pointerdown', () => { isAllowed = true; }, true);
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      return isAllowed ? play.call(this) : Promise.reject(new DOMException('blocked by test', 'NotAllowedError'));
+    };
+  });
+  const id = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster });
+  const playButton = page.locator(`#${id}`).getByRole('button', { name: 'Play video' });
+  await waitForState(page, id, 'blocked');
+  await playButton.click();
+  await waitForState(page, id, 'playing');
+  await expect(playButton).toBeHidden();
 });
 
 test('switches source when src changes, and unloads when it is removed', async ({ page }) => {
