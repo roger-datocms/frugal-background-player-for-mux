@@ -33,6 +33,13 @@ const PARTIAL_BACK_BUFFER_SECONDS = 30;
 const FROZEN_CHECK_MS = 1000;
 /** Positions this close to a segment boundary count as inside the next segment. */
 const EDGE_SECONDS = 0.05;
+/** A stalled playhead with less than this left in its buffered range counts as standing before a hole. */
+const HOLE_EDGE_SECONDS = 0.25;
+/** A segment downloaded more often than this within the window means the loader runs in circles. */
+const MAX_REPEATS = 2;
+const REPEAT_WINDOW_MS = 10_000;
+/** HTTP statuses worth retrying, besides every 5xx. */
+const RETRYABLE_STATUSES = [408, 429];
 /** Codec families that live in a separate audio rendition when a variant names an audio group. */
 const AUDIO_CODEC = /^(mp4a|ac-3|ec-3|opus|flac)/;
 
@@ -59,17 +66,17 @@ class HttpError extends Error {
 /** The connection failed (offline, DNS, CORS): retrying may help. */
 class NetworkError extends Error {}
 
-/** Fetches, turning connection failures into {@link NetworkError} and HTTP failures into {@link HttpError}. */
-const request = async (url: string, signal: AbortSignal): Promise<Response> => {
-  let response: Response;
+/** Fetches and reads the body, turning connection failures into {@link NetworkError} and HTTP failures into {@link HttpError}. */
+const request = async <Body>(url: string, signal: AbortSignal, read: (response: Response) => Promise<Body>): Promise<Body> => {
   try {
-    response = await fetch(url, { signal });
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new HttpError(response.status, url);
+    // Inside the try: a connection can drop half-way through the body.
+    return await read(response);
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (signal.aborted || error instanceof HttpError) throw error;
     throw new NetworkError(error instanceof Error ? error.message : String(error));
   }
-  if (!response.ok) throw new HttpError(response.status, url);
-  return response;
 };
 
 /** Resolves once the event fires. */
@@ -90,6 +97,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   let hasPreloaded = false;
   let networkRetries = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let isRetryPending = false;
   let frozenTimer: ReturnType<typeof setInterval> | undefined;
   let lastCheckedTime = -1;
 
@@ -118,8 +126,13 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   let sequence = 0;
   let segments = 0;
   let bytes = 0;
-  /** Indexes of the segments in the buffer. */
-  const appended = new Set<number>();
+  /**
+   * The segments in the buffer, by index. `start` is where the media really starts (playlists round theirs);
+   * `probe` is a time the browser held of it right after the append, which `forgetEvicted` checks later.
+   */
+  const appended = new Map<number, { start: number; probe: number }>();
+  /** When each segment of each rendition was downloaded: the guard against downloading in circles. */
+  const downloads = new Map<string, number[]>();
   let currentPlaylist: MediaPlaylist | null = null;
 
   const fail = (reason: string, canFallBack: boolean): void => {
@@ -140,15 +153,11 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
 
   const fetchBytes = async (url: string): Promise<{ data: Uint8Array; milliseconds: number }> => {
     const started = performance.now();
-    const response = await request(url, abort.signal);
-    const data = new Uint8Array(await response.arrayBuffer());
+    const data = new Uint8Array(await request(url, abort.signal, (response) => response.arrayBuffer()));
     return { data, milliseconds: Math.max(1, performance.now() - started) };
   };
 
-  const fetchText = async (url: string): Promise<string> => {
-    const response = await request(url, abort.signal);
-    return response.text();
-  };
+  const fetchText = (url: string): Promise<string> => request(url, abort.signal, (response) => response.text());
 
   /** Highest rendition within the size cap whose bitrate fits in `share` of the bandwidth. */
   const affordableLevel = (bandwidth: number, share: number, ceiling = sizeCap): number =>
@@ -201,9 +210,11 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     try {
       buffer.appendBuffer(data as Uint8Array<ArrayBuffer>);
     } catch (error) {
-      if ((error as DOMException).name !== 'QuotaExceededError' || video.currentTime < 2) throw error;
+      // Evict up to the segment that plays: a cut inside it would take its whole GOP, playhead included.
+      const playing = Math.max(0, ...[...appended.values()].map(({ start }) => start).filter((start) => start <= video.currentTime));
+      if ((error as DOMException).name !== 'QuotaExceededError' || playing <= 0) throw error;
       events.log('buffer full, evicting behind the playhead');
-      await remove(0, video.currentTime - 1);
+      await remove(0, playing);
       buffer.appendBuffer(data as Uint8Array<ArrayBuffer>);
     }
     await once(buffer, 'updateend');
@@ -215,10 +226,9 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     if (buffer.updating) await once(buffer, 'updateend');
     buffer.remove(start, end);
     await once(buffer, 'updateend');
-    // Forget what the removal took, so it loads again when needed.
-    currentPlaylist?.segments.forEach((segment, index) => {
-      if (segment.start < end && segment.start + segment.duration > start) appended.delete(index);
-    });
+    // Forget what the removal took, so it loads again when needed. The browser removes whole GOPs, and the
+    // playlist's times drift from the media's, so the buffer itself says what is gone.
+    forgetEvicted();
   };
 
   /** Makes the SourceBuffer accept a rendition: creates it, or switches its type and appends the new init segment. */
@@ -228,6 +238,12 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       sourceBuffer = mediaSource.addSourceBuffer(type);
       sourceBuffer.mode = 'segments';
       sourceBuffer.addEventListener('error', () => fail('SourceBuffer error', true));
+      // ManagedMediaSource (Safari) evicts on its own and says so here.
+      sourceBuffer.addEventListener('bufferedchange', (event) => {
+        if (!(event as Event & { removedRanges?: TimeRanges }).removedRanges?.length || !forgetEvicted()) return;
+        isLoaderStopped = false;
+        void pump();
+      });
       bufferType = type;
     } else if (type !== bufferType) {
       if (typeof sourceBuffer.changeType !== 'function') throw new UnsupportedStreamError('changeType missing');
@@ -251,11 +267,41 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     return `video/mp4; codecs="${codecs.join(',')}"`;
   };
 
+  /**
+   * Rejects a segment whose own clock puts it far from where the playlist does: another rendition's clock, or a
+   * jump in the timestamps. Appended there, it would leave a hole that the index bookkeeping can't see.
+   */
+  const assertOnTimeline = (index: number, segment: { start: number }, start: number): void => {
+    if (Math.abs(start - segment.start) > 1 + segment.start * 0.01) {
+      throw new UnsupportedStreamError(`segment ${index} sits at ${start.toFixed(2)} s, the playlist says ${segment.start.toFixed(2)} s`);
+    }
+  };
+
+  /**
+   * A time inside what the browser buffered of a segment just appended. Throws when the append left nothing where
+   * the segment belongs: the index bookkeeping could never notice that hole.
+   */
+  const probeOf = (index: number, start: number, duration: number): number => {
+    const { buffered } = video;
+    let best: { from: number; to: number } | null = null;
+    for (let range = 0; range < buffered.length; range += 1) {
+      const from = Math.max(start, buffered.start(range));
+      const to = Math.min(start + duration, buffered.end(range));
+      if (to > from && (!best || to - from > best.to - best.from)) best = { from, to };
+    }
+    if (!best) throw new UnsupportedStreamError(`segment ${index} left nothing in the buffer`);
+    return (best.from + best.to) / 2;
+  };
+
   /** Downloads one segment at a level and appends it. */
   const loadSegment = async (index: number, level: number, playlist: MediaPlaylist): Promise<void> => {
     const segment = playlist.segments[index]!;
     // A guard against downloading in circles, which would bill the same seconds again and again.
     if (appended.has(index)) throw new UnsupportedStreamError(`segment ${index} requested while buffered`);
+    const now = performance.now();
+    const recent = (downloads.get(`${level}:${index}`) ?? []).filter((at) => now - at < REPEAT_WINDOW_MS);
+    if (recent.length >= MAX_REPEATS) throw new UnsupportedStreamError(`segment ${index} downloaded ${recent.length} times in ${REPEAT_WINDOW_MS / 1000} s`);
+    downloads.set(`${level}:${index}`, [...recent, now]);
     const { data, milliseconds } = await fetchBytes(segment.uri);
     if (isDestroyed) return;
     segments += 1;
@@ -266,16 +312,17 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     if (!hasChosenLevel && chooseLoopLevel(level, measured)) return;
 
     const variant = levels[level]!;
+    let start = segment.start;
     if (playlist.initUri) {
       const init = await initFor(level, playlist.initUri);
       await prepareBuffer(fmp4Type(variant), level, init);
       // One offset for the whole stream, from the first segment: the packager's clock stays continuous across
       // segments and renditions, where the playlist's rounded durations would leave gaps.
-      if (fmp4Offset === null) {
-        const timescale = readTimescale(init);
-        const decodeTime = readBaseDecodeTime(data);
-        fmp4Offset = timescale && decodeTime !== null ? segment.start - decodeTime / timescale : 0;
-      }
+      const timescale = readTimescale(init);
+      const decodeTime = readBaseDecodeTime(data);
+      fmp4Offset ??= timescale && decodeTime !== null ? segment.start - decodeTime / timescale : 0;
+      if (timescale && decodeTime !== null) start = decodeTime / timescale + fmp4Offset;
+      assertOnTimeline(index, segment, start);
       if (sourceBuffer!.timestampOffset !== fmp4Offset) {
         if (sourceBuffer!.updating) await once(sourceBuffer!, 'updateend');
         sourceBuffer!.timestampOffset = fmp4Offset;
@@ -285,10 +332,12 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       const remuxed = remuxSegment(data, segment, variant, (sequence += 1), parameterSets.get(level) ?? null, timeline);
       parameterSets.set(level, remuxed.parameterSets);
       timeline = remuxed.timeline;
+      start = (readBaseDecodeTime(remuxed.media) ?? 0) / 90_000;
+      assertOnTimeline(index, segment, start);
       await prepareBuffer(`video/mp4; codecs="${remuxed.codec}"`, level, remuxed.init);
       await append(remuxed.media);
     }
-    appended.add(index);
+    appended.set(index, { start, probe: probeOf(index, start, segment.duration) });
     if (!hasPreloaded) {
       hasPreloaded = true;
       skipStartGap();
@@ -305,8 +354,8 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   const chooseLoopLevel = (first: number, measured: number): boolean => {
     hasChosenLevel = true;
     const affordable = affordableLevel(measured, UPGRADE_HEADROOM);
-    upgradeCeiling = keepsLoop ? (knownBandwidth === null ? Math.max(affordable, first) : first) : sizeCap;
-    loadLevel = keepsLoop ? Math.min(sizeCap, upgradeCeiling) : Math.min(sizeCap, Math.max(affordable, 0));
+    upgradeCeiling = keepsLoop ? (knownBandwidth === null ? Math.max(affordable, first) : first) : affordable;
+    loadLevel = Math.min(sizeCap, upgradeCeiling);
     // Started blind, off screen, and the connection allows more, before anything played: start over there, so the
     // whole loop is in the better rendition. A visible video doesn't restart: a visitor is waiting for it.
     if (keepsLoop && loadLevel > first && !options.isUrgent() && !isPlaying && video.paused && !video.played.length) {
@@ -327,21 +376,37 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   const nextSegment = (playlist: MediaPlaylist): number | null => {
     const target = isPlaying ? options.bufferSeconds : PRELOAD_SECONDS;
     const time = video.currentTime;
-    if (bufferedAhead(video.buffered, time) >= target) return null;
+    const ahead = bufferedAhead(video.buffered, time);
+    if (ahead >= target) return null;
+    // What the browser dropped since must load again; a hole ahead would otherwise hide behind its index, and
+    // every segment after it would load while the playhead waits.
+    forgetEvicted();
     // Segments are tracked by index, not by buffered time: a packager's timestamps can end a segment a few frames
     // before the playlist says, and that must not look like a missing segment.
     const { segments } = playlist;
-    const current = Math.max(0, segments.findIndex((segment) => segment.start + segment.duration > time + EDGE_SECONDS));
+    const current = currentIndex(playlist, time);
     for (let index = current; index < segments.length; index += 1) if (!appended.has(index)) return index;
-    // The rest is in. A loop that isn't kept whole needs its start again as the end comes near.
-    if (!options.isLooping || keepsLoop) return null;
+    // The rest is in. A loop needs its start again as the end comes near, when that is no longer buffered. The
+    // seconds left before the loop point and the seconds buffered after it count as one buffer.
+    if (!options.isLooping || ahead + bufferedAhead(video.buffered, 0) >= target) return null;
     for (let index = 0; index < current; index += 1) if (!appended.has(index)) return index;
     return null;
   };
 
-  /** Once every segment is in, ends the stream so the video can loop, and stops for good when the loop is kept. */
+  /** Index of the segment at `time`; the number of segments when `time` lies past the last one. */
+  const currentIndex = (playlist: MediaPlaylist, time: number): number => {
+    const found = playlist.segments.findIndex((segment) => segment.start + segment.duration > time + EDGE_SECONDS);
+    return found < 0 ? playlist.segments.length : found;
+  };
+
+  /**
+   * Once everything from the playhead to the last segment is in, ends the stream, so the video can end or loop.
+   * Earlier segments may be missing: a trimmed back buffer, or an eviction. Appending them later reopens the stream.
+   * Stops the loader for good when the whole loop is kept.
+   */
   const finishIfComplete = (playlist: MediaPlaylist): void => {
-    if (appended.size < playlist.segments.length) return;
+    const last = playlist.segments.length - 1;
+    for (let index = Math.min(currentIndex(playlist, video.currentTime), last); index <= last; index += 1) if (!appended.has(index)) return;
     if (mediaSource.readyState === 'open' && !sourceBuffer?.updating) {
       try {
         mediaSource.endOfStream();
@@ -349,7 +414,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
         // Already ending: harmless.
       }
     }
-    if (keepsLoop && !isLoaderStopped && isFullyBuffered(video.buffered, playlist.duration)) {
+    if (keepsLoop && !isLoaderStopped && appended.size > last && isFullyBuffered(video.buffered, playlist.duration)) {
       isLoaderStopped = true;
       events.log('loop fully buffered, loader stopped');
     }
@@ -358,13 +423,16 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   /** Drops what is far behind the playhead, for loops too large to keep. */
   const trimBackBuffer = async (): Promise<void> => {
     if (keepsLoop) return;
+    // Trim only once the forward buffer is full. Near the loop point it never is, and what loads then is the start
+    // of the next pass: trimming it would download it again and again.
+    if (bufferedAhead(video.buffered, video.currentTime) < options.bufferSeconds) return;
     const end = video.currentTime - PARTIAL_BACK_BUFFER_SECONDS;
     if (end > 0 && video.buffered.length && video.buffered.start(0) < end) await remove(0, end);
   };
 
   /** Loads what the buffer needs next. Runs whenever something changes; does nothing when nothing is due. */
   const pump = async (): Promise<void> => {
-    if (isDestroyed || isFailed || isBusy || !wantsLoad || isLoaderStopped || !levels.length || mediaSource.readyState === 'closed') return;
+    if (isDestroyed || isFailed || isBusy || isRetryPending || !wantsLoad || isLoaderStopped || !levels.length || mediaSource.readyState === 'closed') return;
     isBusy = true;
     try {
       const level = Math.min(loadLevel, levels.length - 1);
@@ -385,20 +453,22 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
         await trimBackBuffer();
       }
     } catch (error) {
-      if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
-        failWith(error);
-        return;
-      }
-      if (error instanceof NetworkError && !isDestroyed) {
+      const isRetryable = error instanceof NetworkError || (error instanceof HttpError && (error.status >= 500 || RETRYABLE_STATUSES.includes(error.status)));
+      if (isRetryable && !isDestroyed) {
         const delay = NETWORK_RETRY_DELAYS_MS[networkRetries];
         if (delay !== undefined) {
           networkRetries += 1;
           events.log(`network error, retrying in ${delay} ms`, error.message);
+          // Until the timer fires, no other trigger may retry: `timeupdate` alone would use up every retry in a second.
+          isRetryPending = true;
           clearTimeout(retryTimer);
-          retryTimer = setTimeout(() => void pump(), delay);
+          retryTimer = setTimeout(() => {
+            isRetryPending = false;
+            void pump();
+          }, delay);
           return;
         }
-        fail(`network: ${error.message}`, false);
+        fail(error instanceof NetworkError ? `network: ${error.message}` : error.message, false);
         return;
       }
       failWith(error);
@@ -414,7 +484,9 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     const time = video.currentTime;
     const isFrozen = time === lastCheckedTime && !video.paused && !video.seeking && !video.ended && video.readyState >= HTMLMediaElement.HAVE_METADATA;
     lastCheckedTime = time;
-    if (!isFrozen || bufferedAhead(video.buffered, time) < STALL_BUFFER_SECONDS) return;
+    if (!isFrozen) return;
+    if (skipHole(time)) return;
+    if (bufferedAhead(video.buffered, time) < STALL_BUFFER_SECONDS) return;
     events.log(`playhead frozen at ${time.toFixed(3)} with data ahead; seeking in place`);
     video.currentTime = time;
   };
@@ -422,15 +494,8 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   /** A stall: the browser evicted part of a kept loop, or the playhead sits just before a small gap. */
   const onWaiting = (): void => {
     const time = video.currentTime;
+    if (skipHole(time)) return;
     if (bufferedAhead(video.buffered, time) >= STALL_BUFFER_SECONDS) return;
-    for (let index = 0; index < video.buffered.length; index += 1) {
-      const start = video.buffered.start(index);
-      if (start > time && start - time <= START_GAP_SECONDS) {
-        events.log(`skipping a ${(start - time).toFixed(3)} s gap`);
-        video.currentTime = start;
-        return;
-      }
-    }
     // Forget only the segments the browser really evicted. WebKit also stalls for a moment at the loop wrap, with
     // the playhead at the end and the whole loop still buffered; that must not cost a single download.
     const evicted = forgetEvicted();
@@ -438,17 +503,35 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       isLoaderStopped = false;
       events.log(`${evicted} segment(s) of the loop are no longer buffered, loader restarted`);
     }
-    if (evicted) void pump();
+    void pump();
   };
 
-  /** Drops segments from `appended` whose middle is no longer buffered. Returns how many it dropped. */
+  /**
+   * Moves a stalled playhead over a small hole between two buffered ranges. `bufferedAhead` reads across such
+   * holes; Chromium and WebKit don't play across them.
+   *
+   * @returns True when it moved the playhead
+   */
+  const skipHole = (time: number): boolean => {
+    const { buffered } = video;
+    let next: number | null = null;
+    for (let index = 0; index < buffered.length; index += 1) {
+      const start = buffered.start(index);
+      // Well inside a range: no hole here. Chromium stalls a few frames before a range ends, hence the margin.
+      if (start <= time && buffered.end(index) - time > HOLE_EDGE_SECONDS) return false;
+      if (start > time && start - time <= START_GAP_SECONDS && (next === null || start < next)) next = start;
+    }
+    if (next === null) return false;
+    events.log(`skipping a ${(next - time).toFixed(3)} s gap`);
+    video.currentTime = next;
+    return true;
+  };
+
+  /** Drops segments from `appended` that the browser no longer holds. Returns how many it dropped. */
   const forgetEvicted = (): number => {
     const { buffered } = video;
     let count = 0;
-    for (const index of [...appended]) {
-      const segment = currentPlaylist?.segments[index];
-      if (!segment) continue;
-      const middle = segment.start + segment.duration / 2;
+    for (const [index, { probe: middle }] of [...appended]) {
       const isBuffered = Array.from({ length: buffered.length }, (_, range) => range).some((range) => buffered.start(range) <= middle && buffered.end(range) >= middle);
       if (!isBuffered) {
         appended.delete(index);

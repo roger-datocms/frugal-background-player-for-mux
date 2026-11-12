@@ -5,8 +5,8 @@ set -euo pipefail
 FIXTURES="$(dirname "$0")/../test/fixtures"
 mkdir -p "$FIXTURES"
 cd "$FIXTURES"
-rm -rf loop30 loop10-cmaf short3 portrait10
-mkdir -p loop30 loop10-cmaf short3 portrait10
+rm -rf loop30 loop10-cmaf short3 portrait10 long45 gap15
+mkdir -p loop30 loop10-cmaf short3 portrait10 long45 gap15/v0
 
 # Keyframes every 5 s (150 frames at 30 fps) so every segment is exactly 5 s, like Mux's.
 ENCODE=(-c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p -g 150 -keyint_min 150 -sc_threshold 0 -c:a aac -b:a 48k -ac 1)
@@ -38,7 +38,21 @@ ffmpeg -v error -y -f lavfi -i "testsrc2=size=720x1280:rate=30" -f lavfi -i "sin
   -b:v:0 200k -maxrate:v:0 240k -bufsize:v:0 400k -b:v:1 500k -maxrate:v:1 600k -bufsize:v:1 1000k \
   "${HLS[@]}" -hls_segment_filename "portrait10/v%v/seg%d.ts" -master_pl_name master.m3u8 -var_stream_map "v:0,a:0 v:1,a:1" "portrait10/v%v/index.m3u8"
 
+# 45 s, one rendition: longer than the 30 s back buffer, so a loop too big to keep exercises trimming and wrapping.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=640x360:rate=30" -f lavfi -i "sine=frequency=330:sample_rate=48000" -t 45 \
+  -map 0:v -map 1:a "${ENCODE[@]}" -b:v 200k \
+  "${HLS[@]}" -hls_segment_filename "long45/v%v/seg%d.ts" -master_pl_name master.m3u8 -var_stream_map "v:0,a:0" "long45/v%v/index.m3u8"
+
+# 15 s in three separately encoded segments, with a 0.2 s hole in the timestamps before the second and the third:
+# what odd packagers produce. Players must play across the holes.
+for index in 0 1 2; do
+  ffmpeg -v error -y -f lavfi -i "testsrc2=size=640x360:rate=30" -t 5 -c:v libx264 -preset veryfast -profile:v main -pix_fmt yuv420p \
+    -g 150 -bf 0 -b:v 200k -output_ts_offset "$(echo "$index * 5.2" | bc)" -muxdelay 0 -f mpegts "gap15/v0/seg$index.ts"
+done
+printf '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=250000,RESOLUTION=640x360,CODECS="avc1.4d401e"\nv0/index.m3u8\n' > gap15/master.m3u8
+printf '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXTINF:5.2,\nseg0.ts\n#EXTINF:5.2,\nseg1.ts\n#EXTINF:5,\nseg2.ts\n#EXT-X-ENDLIST\n' > gap15/v0/index.m3u8
+
 # A still frame of the 30 s loop, as a custom poster.
 ffmpeg -v error -y -f lavfi -i "testsrc2=size=960x540:rate=30" -frames:v 1 poster.jpg
 
-du -sh loop30 loop10-cmaf short3 portrait10
+du -sh loop30 loop10-cmaf short3 portrait10 long45 gap15
