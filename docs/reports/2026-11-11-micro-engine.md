@@ -10,10 +10,12 @@ Branch `ts-engine`, 2026-11-11. Written for the decision: ship `engine="micro"` 
 - It bills exactly what hls.js bills, in every scenario measured.
 - It passes every automated test hls.js passes, strictly, without falling back.
 - Anything it can't handle goes to hls.js, so the worst case on a supported page is today's behaviour.
-- It has not met real phones yet. That is the main gap, and the reason it stays opt-in.
+- It passes on six real phones (BrowserStack): iPhones on iOS 17 and 26, four Android phones from Android 11 to 15.
+  An iPhone on iOS 16 falls back to native HLS and plays.
+- It has not met real traffic yet: other encoders, odd assets, browsers we didn't list. That is the reason it stays
+  opt-in.
 
-Make it the default only after a real-device run (the coming BrowserStack skill) and some alpha use without
-incidents.
+Make it the default only after some alpha use without incidents.
 
 ## What was built
 
@@ -74,6 +76,8 @@ All runs used the micro engine strictly, unless noted.
 | Safari, iOS 26.2 simulator (ManagedMediaSource) | all checks pass |
 | Safari 27, macOS | all passed before the review fixes; the re-run hit a locked screen (see below) |
 | Safari, iOS 17.5 simulator, with fallback | micro declines, the video plays through native HLS |
+| Real phones on BrowserStack, strict: iPhone 17 Pro (iOS 26), iPhone 15 (iOS 17.5), Galaxy S24 (Android 14), Pixel 9 (Android 15), Galaxy S21 (Android 11), Pixel 6 (Android 12) | all 11 checks pass on each: preload, play and pause, buffer limit, a DatoCMS video kept in memory with no second download, holes, a 45 s loop too big to keep wrapping with at most two downloads per segment, no errors |
+| Real iPhone 14 (iOS 16), with fallback | no Media Source Extensions: micro declines, native HLS plays everything without an error |
 | 10-minute soak, 4 real DatoCMS loops at once, Chromium, Firefox and WebKit | 25 requests in each, one per segment, all within 51 s; no freeze; no error. hls.js: identical |
 | The default hls.js engine, same suites | all pass |
 
@@ -107,8 +111,9 @@ Three guards now stand against it:
 
 ## Not tested, and known risks
 
-- **Real phones**: no iPhone, no Android device, no Windows or Edge. No Android SDK on this machine; BrowserStack is
-  the next step.
+- **Untested browsers**: Windows and Edge, Samsung Internet, Firefox for Android. The Android phones ran Chrome 152.
+- **Startup on real phones** was not measured: real devices keep their cache between sessions. The local figures use a
+  4× CPU slowdown instead.
 - **Safari on macOS after the review fixes**: the screen locked, and Safari pauses video in hidden windows. Re-run
   `node test/browsers/run.mjs --engine micro` with the screen on.
 - **Other encoders**: the remuxer handles Mux's H.264 and ffmpeg's. Anything outside that shape falls back: a stream

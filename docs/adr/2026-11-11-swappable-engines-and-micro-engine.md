@@ -32,7 +32,7 @@ The engine was also wired into the controller, so no other engine could be tried
   none comes near 2 kB.
 - **Let the browser demux MPEG-TS itself**: Chrome and WebKit accept `video/mp2t` in MSE, Firefox refuses it, and
   WebKit stalled at the loop wrap. It still needs the remuxer as a fallback.
-- **Make the micro engine the default now**: it has not met real devices or real traffic yet.
+- **Make the micro engine the default now**: it passes on real phones, but it has not met real traffic yet.
 
 ## Consequences
 
@@ -42,4 +42,4 @@ The engine was also wired into the controller, so no other engine could be tried
   `test/e2e/robustness.spec.ts` came from an adversarial review; keep adding one per bug.
 - Changes to the remuxer must pass `npm run check:remux` against real Mux streams.
 - The default build is 1.2 kB larger, from code splitting; the page loads 2.3 kB less before any video mounts.
-- Making micro the default needs its own decision, after real-device tests and real-world use in the alpha.
+- Making micro the default needs its own decision, after real-world use in the alpha.
