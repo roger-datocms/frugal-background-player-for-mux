@@ -23,6 +23,7 @@
         element = document.createElement('background-player');
         element.setAttribute('playback-id', id);
         if (top === 0) element.setAttribute('priority', '');
+        if (params.get('engine')) element.setAttribute('engine', params.get('engine'));
       } else {
         // Mux Player the way the DatoCMS wrappers configure it, plus the usual "play while visible" logic.
         await import('https://cdn.jsdelivr.net/npm/@mux/mux-player@3.14.1/+esm');
