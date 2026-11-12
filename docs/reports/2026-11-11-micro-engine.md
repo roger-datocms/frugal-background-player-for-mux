@@ -11,7 +11,8 @@ not. The longer goal is an engine reliable enough to offer its MPEG-TS support t
   measured in desktop Chromium with a 4× CPU slowdown. It downloads 14.8 kB of script instead of 194 kB.
 - It bills exactly what hls.js bills in the three scenarios measured.
 - It passes every automated test hls.js passes: 214 browser tests, run against each engine.
-- It passes on six real phones (BrowserStack): iPhones on iOS 17 and 26, four Android phones from Android 11 to 15.
+- It passes on real phones (BrowserStack): Safari on iOS 17 and 26, Chrome on Android 11 to 15, Samsung Internet on
+  Android 11 and 14, and Chrome on iOS 17 and 26, which uses the same web view as in-app browsers.
 - It stands alone. An element never hands a stream to another engine; what the micro engine can't play shows as an
   error on the element.
 - It has not met real traffic yet: other encoders, odd assets, browsers we haven't run. That is why it stays opt-in.
@@ -77,7 +78,8 @@ were not measured: they keep their cache between sessions.
 | Framework apps: Next.js, Nuxt, SvelteKit, Astro, plain HTML; three browsers; micro engine | all pass |
 | `npm run check:remux`: 20 renditions of the 5 DatoCMS test videos, 4K included | frame counts and SPS sizes match in every segment; ffmpeg decodes all cleanly |
 | Real phones on BrowserStack: iPhone 17 Pro (iOS 26), iPhone 15 (iOS 17.5), Galaxy S24 (Android 14), Pixel 9 (Android 15), Galaxy S21 (Android 11), Pixel 6 (Android 12) | 11 of 11 checks on each: preload, play and pause, buffer limit, a DatoCMS video kept with no second download, holes of 0.2 and 0.8 s, a 45 s loop too big to keep wrapping with at most two downloads per segment, no errors. Pixel 6 ran before the last changes |
-| Real iPhone 14 (iOS 16) | no Media Source Extensions: the micro engine shows its error, as designed |
+| Real phones through WebDriver, 2026-11-12 build: Samsung Internet 30 on Galaxy S24 (Android 14) and Galaxy S21 (Android 11); Chrome on iPhone 17 Pro (iOS 26) and iPhone 15 (iOS 17) | 11 of 11 checks on each, the same as above |
+| Real iPhone 14 (iOS 16), 2026-11-12 build | no Media Source Extensions: the element chooses native HLS and plays |
 | Real Firefox 160, macOS; Safari, iOS 26.2 simulator | all checks pass; both ran before the last changes |
 | 10-minute soak, 4 real DatoCMS loops at once: Chromium, Firefox, WebKit | 25 requests in each, one per segment, all within 51 s; no freeze; no error. hls.js in Chromium: identical. Ran before the last changes |
 
@@ -113,9 +115,8 @@ The breaker allows one extra download per loop pass. hls.js has the same exposur
 
 - **Failures can still be silent in kinds we haven't met.** The watchdog covers a frozen playhead with data ahead.
   The project ships no telemetry, so alpha testers only see what shows on the element.
-- **Other mobile browsers:** Samsung Internet, and every iOS browser other than Safari, including in-app browsers
-  (Instagram, Facebook, TikTok). Those use Apple's embedded web view. BrowserStack offers Samsung Internet and Chrome
-  on iOS, but only through WebDriver, which the testing skill doesn't drive yet.
+- **In-app browsers themselves** (Instagram, Facebook, TikTok): no automation reaches them. Chrome on iOS uses the
+  same Apple web view and passes; Android in-app browsers use Android's WebView, which we haven't run.
 - **Safari on macOS after the latest changes:** the screen was locked, and Safari pauses video in hidden windows.
   Rerun `node test/browsers/run.mjs --engine micro` with the screen on.
 - **Other encoders:** the remuxer is proven on Mux's H.264 and ffmpeg's. It runs consistency checks rather than
@@ -126,10 +127,10 @@ The breaker allows one extra download per loop pass. hls.js has the same exposur
 
 ## Open questions for you
 
-1. **`engine="micro"` without Media Source Extensions** (iPhones before iOS 17.1, possibly some in-app browsers):
-   show an error, as now, or choose the native player up front on those browsers, as the default does?
-2. **Samsung Internet and iOS in-app browsers:** extend the testing skill to drive BrowserStack's WebDriver sessions,
-   or test them by hand in BrowserStack Live?
+1. ~~**`engine="micro"` without Media Source Extensions**~~ Answered 2026-11-12: the element takes the browser's
+   own HLS player there, chosen before playing, as the default does.
+2. ~~**Samsung Internet and iOS in-app browsers**~~ Answered 2026-11-12: the testing skill now drives BrowserStack's
+   WebDriver sessions (`launchWebDriver`). Samsung Internet and Chrome on iOS pass.
 3. **The error box:** keep it on for every visitor during the alpha, or show it only with `debug`?
 
 ## Reproduce
@@ -147,5 +148,6 @@ npx tsx scripts/soak.mjs --engine micro          # 10-minute soak
 node test/browsers/run.mjs --engine micro        # real Safari (screen on); add --ios or --browser firefox
 ```
 
-The real-phone run used `docs/reports/micro-engine-devices.mjs` with a BrowserStack helper
-(BrowserStack). BrowserStack keeps each session's video.
+The real-phone runs used `docs/reports/micro-engine-devices.mjs` with a BrowserStack helper
+(BrowserStack; set `BROWSERSTACK_LIB` to its `lib.mjs`). A target with `browser: 'samsung'` or `'chromium'`
+runs through WebDriver. BrowserStack keeps each session's video.

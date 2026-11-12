@@ -14,9 +14,10 @@ The engine was also wired into the controller, so no other engine could be used 
 ## Decision
 
 1. Engines live behind one interface (`src/engines/`). The controller asks the registry for one engine, by name.
-2. **An element uses one engine, for good.** The page names it with `engine`; without it, the element takes hls.js
-   where Media Source Extensions exist and the browser's own HLS player elsewhere, decided before anything plays.
-   Engines never depend on each other, and no failure moves to another engine.
+2. **An element uses one engine, for good.** The page names it with `engine`; without it, the element takes hls.js.
+   Where Media Source Extensions are missing, hls.js and micro can't run, so the element takes the browser's own HLS
+   player instead. That choice comes from what the browser supports, before anything plays. Engines never depend on
+   each other, and no failure moves to another engine.
 3. **Failures are visible.** An engine that can't play a stream reports why; the element fires `error` and, during
    the alpha, shows the reason on itself (`::part(error)`), so testers see it.
 4. Where a stream needs a feature an engine lacks, we build the feature when it is reasonable. The micro engine
@@ -44,8 +45,8 @@ The goal for the micro engine is to stand alone well enough to offer its MPEG-TS
 
 - With `engine="micro"`, a first visit shows a hero sooner where scripts are slow to load
   (`npm run measure-start`; figures in `docs/reports/2026-11-11-micro-engine.md`). Billed seconds match hls.js.
-- Pages that set `engine="micro"` show an error on browsers without Media Source Extensions (iPhones before iOS 17.1)
-  instead of playing natively. Whether `micro` should mean "micro where it can run" is an open question.
+- `engine="micro"` means "micro wherever Media Source Extensions exist". On iPhones before iOS 17.1 the element plays
+  natively, as it does by default (decided 2026-11-12).
 - We own the micro engine's browser quirks, which hls.js has collected fixes for over years. The regression tests in
   `test/e2e/robustness.spec.ts` came from an adversarial review; keep adding one per bug.
 - Changes to the remuxer must pass `npm run check:remux` against real Mux streams.

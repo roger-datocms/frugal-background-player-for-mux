@@ -1,7 +1,7 @@
 import { requestPreloadSlot } from './coordinator.js';
 import {
   createEngine,
-  defaultEngine,
+  chooseEngine,
   MAX_DPR,
   type Engine,
   type EngineEvents,
@@ -330,9 +330,9 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     const element = createVideo();
     video = element;
     shadow.append(element);
-    // One engine per element, for good: the page's, else the default for this browser. A failure is never handed to
-    // another engine; it shows on the element, where testers see it.
-    const name = options.engine ?? testEngine() ?? defaultEngine(element);
+    // One engine per element, for good, chosen before anything plays. A failure is never handed to another engine; it
+    // shows on the element, where testers see it.
+    const name = chooseEngine(options.engine ?? testEngine() ?? null, element);
     log('mounting with the', name, 'engine');
 
     const engineOptions: EngineOptions = {

@@ -211,7 +211,7 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
 | `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
 | `debug` | Boolean | Default: off<br>`true`: logs to `console.debug` |
-| `engine` | String | Default: hls.js; the browser's own HLS player where Media Source Extensions are missing (iPhones before iOS 17.1)<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>An element never switches engines. What its engine can't play (micro: live, encryption, codecs other than H.264, no Media Source Extensions) shows as an error on the element |
+| `engine` | String | Default: hls.js<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>Without Media Source Extensions (iPhones before iOS 17.1), either becomes the browser's own HLS player. An element never switches engines after that. What its engine can't play (micro: live, encryption, codecs other than H.264) shows as an error on the element |
 
 `reduced-motion` and `save-data` default to playing for everyone. Set them to `poster` for better accessibility.
 

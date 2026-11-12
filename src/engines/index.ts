@@ -33,11 +33,15 @@ const hasMediaSource = (): boolean => {
 };
 
 /**
- * The engine an element uses when the page names none: hls.js where Media Source Extensions exist, the browser's own
- * HLS player elsewhere (iPhones before iOS 17.1). Chosen from what the browser supports, before anything plays; an
- * element never switches engines afterwards.
+ * The engine an element uses, for good: the one the page names, else hls.js. Both play through Media Source
+ * Extensions, so where those are missing (iPhones before iOS 17.1) and the browser plays HLS itself, the element uses
+ * the browser's own player instead. Chosen from what the browser supports, before anything plays; an element never
+ * switches engines afterwards.
  */
-export const defaultEngine = (video: HTMLVideoElement): EngineName => (hasMediaSource() || !canPlayNativeHls(video) ? 'hls.js' : 'native');
+export const chooseEngine = (requested: EngineName | null, video: HTMLVideoElement): EngineName => {
+  const name = requested ?? 'hls.js';
+  return name !== 'native' && !hasMediaSource() && canPlayNativeHls(video) ? 'native' : name;
+};
 
 /**
  * Creates the designated engine.

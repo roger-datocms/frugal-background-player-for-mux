@@ -1,12 +1,13 @@
 // Real-device check used for docs/reports/2026-11-11-micro-engine.md. It needs the BrowserStack helper
-// skill (BrowserStack keys, BrowserStack Local) and the test server on port 4173. Point the import at your copy of
-// the skill's lib.mjs; SCRATCH names a folder for the session videos. Then:
+// skill (BrowserStack keys, BrowserStack Local) and the test server on port 4173. BROWSERSTACK_LIB names your
+// copy of the skill's lib.mjs; SCRATCH names a folder for the session videos. Then:
 //   DEVICES='[{"device":"iPhone 17 Pro","osVersion":"26"}]' node docs/reports/micro-engine-devices.mjs
+// A target with `browser` runs through WebDriver: `samsung` (Samsung Internet) or `chromium` (Chrome on iOS).
 
 // Real-device check of <background-player engine="micro"> on BrowserStack.
 // The local test server (port 4173) serves the build and the fixtures through BrowserStack Local; Mux streams come
 // from Mux directly.
-const { finishBrowserStack, launch, startBrowserStackLocal } = await import(process.env.BROWSERSTACK_LIB);
+const { finishBrowserStack, launch, launchWebDriver, startBrowserStackLocal } = await import(process.env.BROWSERSTACK_LIB);
 
 const SCRATCH = process.env.SCRATCH ?? '/tmp';
 const ORIGIN = 'http://bs-local.com:4173';
@@ -17,13 +18,14 @@ const DEVICES = JSON.parse(process.env.DEVICES ?? '[]');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const checkDevice = async (target, tunnel) => {
-  const label = `${target.device} ${target.osVersion}`;
+  const label = `${target.device} ${target.osVersion}${target.browser ? ` ${target.browser}` : ''}`;
   const results = [];
   const check = (name, isOk, detail) => {
     results.push({ name, isOk, detail });
     console.log(`[${label}] ${isOk ? '✓' : '✗'} ${name} (${detail})`);
   };
-  const run = await launch({ browserstack: { ...target, name: `micro engine: ${label}`, tunnel } });
+  const name = `micro engine: ${label}`;
+  const run = target.browser ? await launchWebDriver({ ...target, name, tunnel }) : await launch({ browserstack: { ...target, name, tunnel } });
   const { page } = run;
   try {
     await page.goto(`${ORIGIN}/test/pages/blank.html`);
@@ -69,7 +71,15 @@ const checkDevice = async (target, tunnel) => {
     // 1. A local TS stream 2.5 viewports down: preloads one segment, plays when reached, pauses when left.
     const top = Math.round(info.height * 2.5);
     const below = await add({ src: '/test/fixtures/loop30/master.m3u8', buffer: '5' }, top);
-    const preloaded = await until(below, (now) => now.state === 'paused' && now.stats?.bufferedAhead > 4);
+    const preloaded = await until(below, (now) => now.stats?.engine === 'native' || (now.state === 'paused' && now.stats?.bufferedAhead > 4));
+    if (info.mse === 'none') {
+      // Without Media Source Extensions the element plays natively, and the browser controls the downloads.
+      check('uses native HLS without Media Source Extensions', preloaded.stats?.engine === 'native', `engine ${preloaded.stats?.engine}`);
+      await scrollTo(top - 40);
+      const playing = await until(below, (now) => now.state === 'playing' && now.time > 3);
+      check('plays when scrolled into view', playing.state === 'playing' && playing.time > 3, `${playing.state}, t=${playing.time.toFixed(1)}`);
+      throw Object.assign(new Error('done'), { isDone: true });
+    }
     check('uses the micro engine', preloaded.stats?.engine === ENGINE, `engine ${preloaded.stats?.engine}`);
     check('preloads one segment off screen', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time < 0.2, `${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
     await scrollTo(top - 40);
@@ -91,11 +101,11 @@ const checkDevice = async (target, tunnel) => {
     const later = await read(hero);
     check('downloads nothing over the next pass, and keeps playing', later.stats?.segments === before && later.state === 'playing', `${later.stats?.segments} segments, ${later.state}, t=${later.time.toFixed(1)}`);
 
-    // 3. Holes between segments (0.2 s, twice): plays across them.
+    // 3. Holes between segments (0.2 s and 0.8 s): plays across them.
     await page.evaluate(() => document.querySelectorAll('background-player').forEach((element) => element.remove()));
     const gaps = await add({ src: '/test/fixtures/gap15/master.m3u8', priority: '' }, 0);
     const pastGaps = await until(gaps, (now) => now.time > 12, 40_000);
-    check('plays across two 0.2 s holes', pastGaps.time > 12 && pastGaps.state === 'playing', `${pastGaps.state}, t=${pastGaps.time.toFixed(1)}`);
+    check('plays across holes of 0.2 and 0.8 s', pastGaps.time > 12 && pastGaps.state === 'playing', `${pastGaps.state}, t=${pastGaps.time.toFixed(1)}`);
 
     // 4. A 45 s loop too big to keep: wraps, and downloads each segment at most twice.
     await page.evaluate(() => document.querySelectorAll('background-player').forEach((element) => element.remove()));
@@ -110,7 +120,7 @@ const checkDevice = async (target, tunnel) => {
     const errors = await page.evaluate(() => [...document.querySelectorAll('background-player')].flatMap((element) => element.errors));
     check('reports no errors', errors.length === 0, errors.join('; ') || 'none');
   } catch (error) {
-    check('script ran', false, error.message.slice(0, 200));
+    if (!error.isDone) check('script ran', false, error.message.slice(0, 200));
   }
   const isPassed = results.every((result) => result.isOk);
   const failed = results.filter((result) => !result.isOk).map((result) => result.name);

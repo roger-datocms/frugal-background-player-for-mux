@@ -30,23 +30,25 @@ test('tries again by itself after a failure', async ({ page }) => {
   expect((await snapshot(page, id)).events.filter((event) => event.startsWith('error: '))).toHaveLength(1);
 });
 
-test('without Media Source Extensions, plays natively where the browser can, and reports an error where it cannot', async ({ page }) => {
+test('without Media Source Extensions, every engine gives way to native HLS where the browser has it, before playing', async ({ page }) => {
   await page.addInitScript(() => {
-    // What an iPhone before iOS 17.1 looks like to hls.js.
+    // What an iPhone before iOS 17.1 looks like to hls.js and the micro engine.
     Reflect.deleteProperty(window, 'MediaSource');
     Reflect.deleteProperty(window, 'ManagedMediaSource');
     Reflect.deleteProperty(window, 'WebKitMediaSource');
   });
   await openPage(page);
   const canPlayNatively = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '');
-  const id = await addVideo(page, { src: FIXTURES.loop30 });
-  if (!canPlayNatively) {
-    await waitForState(page, id, 'error');
-    expect((await snapshot(page, id)).events.join()).toContain('no Media Source Extensions');
-    return;
+  const ids = [await addVideo(page, { src: FIXTURES.loop30 }), await addVideo(page, { src: FIXTURES.loop30, engine: 'micro' })];
+  for (const id of ids) {
+    if (!canPlayNatively) {
+      await waitForState(page, id, 'error');
+      expect((await snapshot(page, id)).events.join()).toContain('no Media Source Extensions');
+      continue;
+    }
+    // Some builds claim native HLS but can't decode it; both outcomes are legitimate, a hang is not.
+    await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
+    const outcome = await snapshot(page, id);
+    if (outcome.state === 'playing') expect(outcome.stats?.engine).toBe('native');
   }
-  // Some builds claim native HLS but can't decode it; both outcomes are legitimate, a hang is not.
-  await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
-  const outcome = await snapshot(page, id);
-  if (outcome.state === 'playing') expect(outcome.stats?.engine).toBe('native');
 });
