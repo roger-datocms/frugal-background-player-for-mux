@@ -1,21 +1,18 @@
 // Real-device check used for docs/reports/2026-11-11-micro-engine.md. It needs the BrowserStack helper
 // skill (BrowserStack keys, BrowserStack Local) and the test server on port 4173. Point the import at your copy of
-// the skill's lib.mjs, and SCRATCH at a folder for the session videos. Then:
+// the skill's lib.mjs; SCRATCH names a folder for the session videos. Then:
 //   DEVICES='[{"device":"iPhone 17 Pro","osVersion":"26"}]' node docs/reports/micro-engine-devices.mjs
-//   STRICT=0 lets the element fall back to the next engine, as on real pages.
 
-// Real-device check of <background-player engine="micro"> on BrowserStack, strict (no fallback).
+// Real-device check of <background-player engine="micro"> on BrowserStack.
 // The local test server (port 4173) serves the build and the fixtures through BrowserStack Local; Mux streams come
 // from Mux directly.
 const { finishBrowserStack, launch, startBrowserStackLocal } = await import(process.env.BROWSERSTACK_LIB);
 
-const SCRATCH = '/private/tmp/claude-501/-Users-datocms-sites-roger-datocms-mux-smarter-background-video-player/1337f271-8e1d-4729-a4ab-3be9e1e102e6/scratchpad';
+const SCRATCH = process.env.SCRATCH ?? '/tmp';
 const ORIGIN = 'http://bs-local.com:4173';
 const ENGINE = process.env.ENGINE ?? 'micro';
 const MUX_ID = '4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK';
 const DEVICES = JSON.parse(process.env.DEVICES ?? '[]');
-/** STRICT=0 lets the element fall back, as on real pages; the engine check then just reports. */
-const IS_STRICT = process.env.STRICT !== '0';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -31,7 +28,7 @@ const checkDevice = async (target, tunnel) => {
   try {
     await page.goto(`${ORIGIN}/test/pages/blank.html`);
     await page.waitForFunction(() => customElements.get('background-player') !== undefined, null, { timeout: 30_000 });
-    await page.evaluate((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine: engine[0], isStrict: engine[1] } }), [ENGINE, IS_STRICT]);
+    await page.evaluate((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine } }), ENGINE);
     const info = await page.evaluate(() => ({ ua: navigator.userAgent, height: innerHeight, mse: 'ManagedMediaSource' in window ? 'ManagedMediaSource' : 'MediaSource' in window ? 'MediaSource' : 'none' }));
     console.log(`[${label}] ${info.mse}, viewport ${info.height}px, ${info.ua}`);
 
@@ -73,8 +70,7 @@ const checkDevice = async (target, tunnel) => {
     const top = Math.round(info.height * 2.5);
     const below = await add({ src: '/test/fixtures/loop30/master.m3u8', buffer: '5' }, top);
     const preloaded = await until(below, (now) => now.state === 'paused' && now.stats?.bufferedAhead > 4);
-    if (IS_STRICT) check('uses the micro engine', preloaded.stats?.engine === ENGINE, `engine ${preloaded.stats?.engine}`);
-    else console.log(`[${label}] engine after fallback: ${preloaded.stats?.engine ?? (await read(below)).stats?.engine}`);
+    check('uses the micro engine', preloaded.stats?.engine === ENGINE, `engine ${preloaded.stats?.engine}`);
     check('preloads one segment off screen', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time < 0.2, `${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
     await scrollTo(top - 40);
     const playing = await until(below, (now) => now.state === 'playing' && now.time > 3);

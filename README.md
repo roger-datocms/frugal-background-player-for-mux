@@ -179,6 +179,7 @@ Each component renders one `<background-player>` tag. It passes `class`, `style`
 .hero-video::part(poster),
 .hero-video::part(video) { filter: brightness(0.8); }
 .hero-video:state(playing) { outline: 2px solid lime; }
+.hero-video::part(error) { display: none; }   /* the alpha shows errors on the element */
 ```
 
 In Svelte, style a component's class with `:global(.hero-video)`.
@@ -210,7 +211,7 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
 | `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
 | `debug` | Boolean | Default: off<br>`true`: logs to `console.debug` |
-| `engine` | String | Default: hls.js, or the browser's own HLS player where hls.js can't run<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>For VOD H.264 streams. Anything else falls back to hls.js |
+| `engine` | String | Default: hls.js; the browser's own HLS player where Media Source Extensions are missing (iPhones before iOS 17.1)<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>An element never switches engines. What its engine can't play (micro: live, encryption, codecs other than H.264, no Media Source Extensions) shows as an error on the element |
 
 `reduced-motion` and `save-data` default to playing for everyone. Set them to `poster` for better accessibility.
 

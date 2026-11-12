@@ -1,45 +1,53 @@
-# Engines are swappable; the micro engine is an opt-in experiment
+# One engine per element; the micro engine is an opt-in experiment
 
 ## Context
 
-The element played every stream through hls.js: about 185 kB gzipped, loaded when the first video comes near. Most
-of it serves features a muted background loop never uses: captions, DRM, ad insertion, alternate audio, live
-streams. Converting MPEG-TS to fragmented MP4, which DatoCMS's Mux Plus videos need, is about 30 kB of it.
+The element played every stream through hls.js: 185 kB gzipped, loaded when the first video comes near. Most of it
+serves features a muted background loop never uses: captions, DRM, ad insertion, alternate audio, live streams.
 
-Mux Background Video plays fMP4 in 4 kB, but refuses MPEG-TS, so it can't play DatoCMS videos. Research and a
-prototype (2026-11-11) showed that a TS-to-fMP4 remuxer for Mux's H.264 streams fits in about 2 kB.
+Mux Background Video plays fMP4 in 4 kB, but refuses MPEG-TS, so it can't play DatoCMS videos (Mux Plus). Research
+and a prototype (2026-11-11) showed that a remuxer from MPEG-TS to fMP4 for Mux's H.264 streams fits in about 3 kB.
+hls.js's own TS demuxer and MP4 remuxer come to about 20 kB when imported alone.
 
-The engine was also wired into the controller, so no other engine could be tried without editing it.
+The engine was also wired into the controller, so no other engine could be used without editing it.
 
 ## Decision
 
-1. Engines live behind a registry (`src/engines/`). Each implements one interface. The controller asks for the first
-   engine in a chain that can play, and moves to the next one when an engine reports a failure it may not share.
-2. The default chain stays hls.js, then the browser's own HLS player.
-3. A new micro engine (`engine="micro"`, about 7 kB gzipped) goes first in the chain only when a page asks for it. It
-   plays video-on-demand H.264 streams: MPEG-TS remuxed video-only, fMP4 passed through. It follows the same
-   buffering and quality policy as the hls.js engine (`engines/policy.ts`). Anything else falls back to hls.js:
-   live streams, encryption, discontinuities, other codecs, a requested separate audio track, a malformed segment.
-4. Every test suite runs against any engine with `ENGINE=<name>`, strictly, without fallback.
+1. Engines live behind one interface (`src/engines/`). The controller asks the registry for one engine, by name.
+2. **An element uses one engine, for good.** The page names it with `engine`; without it, the element takes hls.js
+   where Media Source Extensions exist and the browser's own HLS player elsewhere, decided before anything plays.
+   Engines never depend on each other, and no failure moves to another engine.
+3. **Failures are visible.** An engine that can't play a stream reports why; the element fires `error` and, during
+   the alpha, shows the reason on itself (`::part(error)`), so testers see it.
+4. Where a stream needs a feature an engine lacks, we build the feature when it is reasonable. The micro engine
+   gained discontinuities, holes of any size in the media, picture sizes from the SPS, and init segments that follow
+   parameter-set changes this way.
+5. The micro engine (`engine="micro"`, about 8 kB gzipped) plays video-on-demand H.264: MPEG-TS remuxed video-only,
+   fMP4 passed through. It follows the hls.js engine's policy for kept loops (`engines/policy.ts`).
+6. Every test suite runs against any engine with `ENGINE=<name>`.
+
+The goal for the micro engine is to stand alone well enough to offer its MPEG-TS support to Mux Background Video.
 
 ## Rejected options
 
-- **Fork Mux Background Video and add TS support**: its engine has no size cap, no bandwidth logic and no loader
-  stop, and Mux refuses TS on purpose. We would rebuild most of ours inside it.
-- **Import hls.js's own TS demuxer and MP4 remuxer**: about 20 kB, through internal files that its `exports` don't
-  publish. Every hls.js upgrade could break it.
-- **mux.js's transmuxer** (about 20 kB), mediabunny (55 kB), mpegts.js (62 kB): all handle every codec and edge case;
-  none comes near 2 kB.
+- **A fallback chain (micro, then hls.js, then native HLS)**: built first, then removed. It hid the micro engine's
+  failures, and a fallback restarts the video from zero and downloads it again.
+- **Fork Mux Background Video now**: its engine has no size cap, no bandwidth logic and no loader stop. The remuxer
+  is the part to offer upstream, once it has proven itself here.
+- **Import hls.js's TS demuxer and MP4 remuxer** (about 20 kB): internal files its `exports` don't publish.
+- **mux.js's transmuxer** (about 20 kB), mediabunny (55 kB), mpegts.js (62 kB): none comes near 3 kB.
 - **Let the browser demux MPEG-TS itself**: Chrome and WebKit accept `video/mp2t` in MSE, Firefox refuses it, and
-  WebKit stalled at the loop wrap. It still needs the remuxer as a fallback.
-- **Make the micro engine the default now**: it passes on real phones, but it has not met real traffic yet.
+  WebKit stalled at the loop wrap.
+- **Make the micro engine the default now**: it has not met real traffic yet.
 
 ## Consequences
 
-- With `engine="micro"`, a hero on a phone shows its first frame 0.3 s sooner on Fast 4G and 1.2 s sooner on Slow 4G
-  (`npm run measure-start`). Billed seconds match hls.js (`node scripts/compare.mjs --engines`).
+- With `engine="micro"`, a first visit shows a hero sooner where scripts are slow to load
+  (`npm run measure-start`; figures in `docs/reports/2026-11-11-micro-engine.md`). Billed seconds match hls.js.
+- Pages that set `engine="micro"` show an error on browsers without Media Source Extensions (iPhones before iOS 17.1)
+  instead of playing natively. Whether `micro` should mean "micro where it can run" is an open question.
 - We own the micro engine's browser quirks, which hls.js has collected fixes for over years. The regression tests in
   `test/e2e/robustness.spec.ts` came from an adversarial review; keep adding one per bug.
 - Changes to the remuxer must pass `npm run check:remux` against real Mux streams.
-- The default build is 1.2 kB larger, from code splitting; the page loads 2.3 kB less before any video mounts.
+- Pages load 0.8 kB less before any video mounts, in two requests; the hls.js path costs 1.4 kB more in all.
 - Making micro the default needs its own decision, after real-world use in the alpha.
