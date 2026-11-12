@@ -17,6 +17,14 @@ from Mux. Its goal is to make Mux deliver, and DatoCMS bill, as few seconds of v
 - Run `npm run build` first after changing `src/`. The unit tests import `dist/`, and `npm test` builds only before
   the browser tests.
 
+## Engines
+
+- Each engine in `src/engines/` implements `Engine` (`types.ts`) and registers in `engines/index.ts`. The controller
+  only asks the registry for the first engine that can play, and falls back along the chain.
+- Shared buffering and quality constants live in `engines/policy.ts`. Every engine must follow them.
+- Run any suite against one engine with `ENGINE=micro` (or `hls.js`, `native`): every element uses it, strictly.
+- After changing the micro engine's remuxer, run `npm run check:remux` (real Mux streams, ffprobe and ffmpeg).
+
 ## Rules
 
 - Keep the `hls.js` range equal to Mux Player's (`~1.7.0`), so pages with both ship it once.

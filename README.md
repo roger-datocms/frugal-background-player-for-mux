@@ -210,6 +210,7 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
 | `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
 | `debug` | Boolean | Default: off<br>`true`: logs to `console.debug` |
+| `engine` | String | Default: hls.js, or the browser's own HLS player where hls.js can't run<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>For VOD H.264 streams. Anything else falls back to hls.js |
 
 `reduced-motion` and `save-data` default to playing for everyone. Set them to `poster` for better accessibility.
 
@@ -263,7 +264,7 @@ Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/
 |---|---|---|
 | Comes as | Custom element, React | Custom element, React, Vue, Svelte, Astro |
 | Mux quality levels | Basic, Premium | Basic, Plus, Premium |
-| Script, gzipped | ~4 kB, no dependencies | ~8 kB, plus hls.js (~185 kB) near the first video |
+| Script, gzipped | ~4 kB, no dependencies | ~6 kB, plus hls.js (~185 kB) near the first video. ~14 kB in all with `engine="micro"` |
 | Starts loading | At page load, on screen or not | Within two viewports, or at once with `priority` |
 | Plays | Autoplay: Chromium pauses it off screen, Firefox and WebKit don't | Only while half on screen, in a visible tab |
 | Buffers ahead | 15 s. Where it plays off screen, the whole loop | 10 s while playing; little while paused |
