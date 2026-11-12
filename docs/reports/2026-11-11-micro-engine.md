@@ -135,3 +135,6 @@ node scripts/compare.mjs --engines               # billed seconds per engine
 npx tsx scripts/soak.mjs --engine micro          # 10-minute soak
 node test/browsers/run.mjs --engine micro        # real Safari (screen on); add --ios or --browser firefox
 ```
+
+The real-phone run used `docs/reports/micro-engine-devices.mjs` with a BrowserStack helper
+(BrowserStack). BrowserStack keeps each session's video.
