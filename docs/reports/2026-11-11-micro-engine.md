@@ -130,8 +130,8 @@ The breaker allows one extra download per loop pass. hls.js has the same exposur
 
 1. ~~**`engine="micro"` without Media Source Extensions**~~ Answered 2026-11-12: the element takes the browser's
    own HLS player there, chosen before playing, as the default does.
-2. ~~**Samsung Internet and iOS in-app browsers**~~ Answered 2026-11-12: the testing skill now drives BrowserStack's
-   WebDriver sessions (`launchWebDriver`). Samsung Internet and Chrome on iOS pass.
+2. ~~**Samsung Internet and iOS in-app browsers**~~ Answered 2026-11-12: our BrowserStack helper now drives
+   BrowserStack's WebDriver sessions (`launchWebDriver`). Samsung Internet and Chrome on iOS pass.
 3. ~~**The error box**~~ Answered 2026-11-12: it shows on a total failure for everyone, and at every fallback with
    `debug`. `debug` adds information and never changes behavior.
 
@@ -150,6 +150,6 @@ npx tsx scripts/soak.mjs --engine micro          # 10-minute soak
 node test/browsers/run.mjs --engine micro        # real Safari (screen on); add --ios or --browser firefox
 ```
 
-The real-phone runs used `docs/reports/micro-engine-devices.mjs` with a BrowserStack helper
-(BrowserStack; set `BROWSERSTACK_LIB` to its `lib.mjs`). A target with `browser: 'samsung'` or `'chromium'`
-runs through WebDriver. BrowserStack keeps each session's video.
+The real-phone runs used `docs/reports/micro-engine-devices.mjs` and a BrowserStack account (set `BROWSERSTACK_LIB`;
+the script's header lists what that module must export). A target with `browser: 'samsung'` or `'chromium'` runs
+through WebDriver. BrowserStack keeps each session's video.

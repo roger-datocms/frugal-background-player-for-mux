@@ -1,6 +1,7 @@
-// Real-device check used for docs/reports/2026-11-11-micro-engine.md. It needs the BrowserStack helper
-// skill (BrowserStack keys, BrowserStack Local) and the test server on port 4173. BROWSERSTACK_LIB names your
-// copy of the skill's lib.mjs; SCRATCH names a folder for the session videos. Then:
+// Real-device check used for docs/reports/2026-11-11-micro-engine.md. It needs a BrowserStack account, BrowserStack
+// Local and the test server on port 4173. BROWSERSTACK_LIB names a module that exports `launch` (Playwright on a
+// BrowserStack device), `launchWebDriver`, `startBrowserStackLocal` and `finishBrowserStack`; ours isn't public.
+// SCRATCH names a folder for the session videos. Then:
 //   DEVICES='[{"device":"iPhone 17 Pro","osVersion":"26"}]' node docs/reports/micro-engine-devices.mjs
 // A target with `browser` runs through WebDriver: `samsung` (Samsung Internet) or `chromium` (Chrome on iOS).
 
