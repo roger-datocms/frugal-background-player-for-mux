@@ -2,7 +2,7 @@
 // <background-player>, in three visitor scenarios.
 // Chromium, 2× screen, browser cache off (so every re-request counts), real Mux streams from www.datocms.com.
 //   npm run compare
-//   npm run compare -- --engines   also <background-player engine="micro">, next to the default engine
+//   npm run compare -- --engines   also <background-player> with the micro engine, next to the default engine
 import { chromium } from '@playwright/test';
 import { trackDelivery } from './delivery.mjs';
 import { spawn } from 'node:child_process';

@@ -3,9 +3,11 @@
 Amended 2026-11-12: a failed engine now falls back to the browser's own players, never to another streaming engine.
 See `2026-11-12-browser-native-fallbacks.md`.
 
-Amended 2026-11-24: the micro engine is no longer loaded on demand. A page imports it (`…/micro`) and it ships in
-the page's own bundle; without the import, `engine="micro"` fails like any engine and names the missing import.
-Bundle size was never a goal next to video bytes, and 8 kB is too small to be worth a request of its own.
+Amended 2026-11-24: the engine is chosen by one import, for the whole page. `import '…/micro-playback-engine'` next to the element's
+import makes every element use the micro engine, which then ships in the page's own bundle; without it, every element
+uses hls.js. The `engine` attribute is gone: a per-element choice on top of the import was one switch too many. Only
+the test suites can still force an engine (`ENGINE`). Where this text says "the page names it with `engine`", read
+"the page imports it".
 
 ## Context
 

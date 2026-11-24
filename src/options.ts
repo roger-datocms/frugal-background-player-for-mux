@@ -1,4 +1,3 @@
-import type { EngineName } from './engines/types.js';
 import { parseTier, type Source } from './mux.js';
 
 /** Everything the element reads from its attributes, with defaults applied. */
@@ -39,8 +38,6 @@ export type Options = {
   /** Show no message on the element when every engine failed. */
   isErrorMessageHidden: boolean;
   isDebug: boolean;
-  /** The engine this element uses, for good. Null for hls.js. Without MSE, native HLS replaces either. */
-  engine: EngineName | null;
 };
 
 export const DEFAULTS = {
@@ -75,10 +72,7 @@ export const OBSERVED_ATTRIBUTES = [
   'respect-save-data',
   'hide-error-message',
   'debug',
-  'engine',
 ] as const;
-
-const ENGINE_NAMES: readonly EngineName[] = ['micro', 'hls.js', 'native'];
 
 /** A bare hostname. Anything else in `custom-domain` (`@`, `/`, `?`) could point the requests at another host. */
 const HOSTNAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i;
@@ -172,6 +166,5 @@ export const readOptions = (get: (name: string) => string | null): Options => {
     shouldRespectSaveData: has('respect-save-data'),
     isErrorMessageHidden: has('hide-error-message'),
     isDebug: has('debug'),
-    engine: ENGINE_NAMES.find((name) => name === get('engine')?.trim()) ?? null,
   };
 };

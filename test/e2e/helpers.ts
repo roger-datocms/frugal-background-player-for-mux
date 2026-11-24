@@ -19,10 +19,16 @@ export const VIEWPORT_HEIGHT = 720;
 
 type Attributes = Record<string, string | number | true>;
 
-/** With `ENGINE=micro` (or `hls.js`, `native`) in the environment, makes every element on the page use that engine. */
+/** The page that loads the micro engine before the element, as a site that imports it does. */
+export const MICRO_PAGE = '/test/pages/micro.html';
+
+/**
+ * With `ENGINE=native` (or `hls.js`) in the environment, forces that engine on every element. `ENGINE=micro` needs no
+ * forcing: `openPage` opens the page that imports the micro engine.
+ */
 export const useEngineUnderTest = async (page: Page): Promise<void> => {
   const engine = process.env.ENGINE;
-  if (engine) await page.addInitScript((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine } }), engine);
+  if (engine && engine !== 'micro') await page.addInitScript((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine } }), engine);
 };
 
 /** A media segment request, as seen by the browser. */
@@ -31,11 +37,15 @@ export type SegmentRequest = { url: string; at: number; rendition: string; index
 /**
  * Opens the blank test page and waits for the element to be defined.
  *
+ * @param engine - `micro` opens the page that imports the micro engine; defaults to `ENGINE` in the environment
  * @param bandwidth - What the player knows about the connection before its first segment: a number of bits per
  *   second (as left by an earlier page), or `unknown` for a browser without any estimate. Defaults to a fast one,
  *   so tests don't depend on what the browser reports about this machine.
  */
-export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwidth?: number | 'unknown' } = {}): Promise<void> => {
+export const openPage = async (
+  page: Page,
+  { bandwidth = 50_000_000, engine = process.env.ENGINE }: { bandwidth?: number | 'unknown'; engine?: string } = {},
+): Promise<void> => {
   await useEngineUnderTest(page);
   await page.addInitScript((bandwidth) => {
     if (sessionStorage.getItem('background-player:test-seeded')) return;
@@ -48,7 +58,7 @@ export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwid
       sessionStorage.setItem('background-player:bandwidth', String(bandwidth));
     }
   }, bandwidth);
-  await page.goto('/test/pages/blank.html');
+  await page.goto(engine === 'micro' ? MICRO_PAGE : '/test/pages/blank.html');
   await page.waitForFunction(() => customElements.get('background-player') !== undefined);
 };
 

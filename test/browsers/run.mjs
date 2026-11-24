@@ -142,7 +142,6 @@ try {
       `const element = document.createElement('background-player');
        element.id = 'video-' + (document.querySelectorAll('background-player').length + 1);
        for (const [name, value] of Object.entries(arguments[0])) element.setAttribute(name, value);
-       if (arguments[2]) element.setAttribute('engine', arguments[2]);
        element.setAttribute('style', 'position: absolute; left: 0; top: ' + arguments[1] + 'px; width: 100%; aspect-ratio: 16 / 9;');
        document.body.style.minHeight = (arguments[1] + 5000) + 'px';
        document.body.append(element);
@@ -150,9 +149,9 @@ try {
       [attributes, top, ENGINE],
     );
 
-  await call('POST', `${base}/url`, { url: `http://localhost:${PORT}/test/pages/blank.html` });
+  await call('POST', `${base}/url`, { url: `http://localhost:${PORT}/test/pages/${ENGINE === 'micro' ? 'micro' : 'blank'}.html` });
   await wait(1500);
-  if (ENGINE) await run('globalThis.BACKGROUND_PLAYER_TEST = { engine: arguments[0] };', [ENGINE]);
+  if (ENGINE && ENGINE !== 'micro') await run('globalThis.BACKGROUND_PLAYER_TEST = { engine: arguments[0] };', [ENGINE]);
   const viewport = await run('return { height: innerHeight, isHidden: document.hidden, mediaSource: "MediaSource" in window ? "MediaSource" : "ManagedMediaSource" in window ? "ManagedMediaSource" : "none" };');
   console.log(`Viewport ${viewport.height} px high, ${viewport.mediaSource}${viewport.isHidden ? ', WINDOW HIDDEN: playback checks may fail' : ''}\n`);
 

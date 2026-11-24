@@ -16,13 +16,13 @@ test('plays across a discontinuity', async ({ page }) => {
   expect((await snapshot(page, id)).events.filter((event) => event.startsWith('error: '))).toEqual([]);
 });
 
-test('engine="micro" plays without loading hls.js', async ({ page }) => {
+test('a page that imports the micro engine plays with it, without loading hls.js', async ({ page }) => {
   const scripts: string[] = [];
   page.on('request', (request) => {
     if (request.resourceType() === 'script') scripts.push(request.url());
   });
-  await openPage(page);
-  const id = await addVideo(page, { src: FIXTURES.loop30, engine: 'micro', priority: true });
+  await openPage(page, { engine: 'micro' });
+  const id = await addVideo(page, { src: FIXTURES.loop30, priority: true });
   await waitForState(page, id, 'playing');
   expect((await snapshot(page, id)).stats?.engine).toBe('micro');
   expect(scripts.some((url) => /\/hls-[A-Z0-9]+\.js$/.test(url))).toBe(false);
@@ -46,8 +46,8 @@ const SIZES: Record<string, number> = { 'seg0.ts': 136300, 'seg1.ts': 145136, 's
 
 test('an engine that fails hands over only to the browser\'s own players, and debug says so', async ({ page }) => {
   await routeByteRangePlaylist(page);
-  await openPage(page);
-  const id = await addVideo(page, { src: BYTE_RANGE, engine: 'micro', priority: true, debug: true });
+  await openPage(page, { engine: 'micro' });
+  const id = await addVideo(page, { src: BYTE_RANGE, priority: true, debug: true });
   await expect.poll(async () => (await snapshot(page, id)).events.find((event) => event.startsWith('debug: ')), { timeout: 20_000 }).toBeTruthy();
   const canPlayNatively = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '');
   // An HLS URL has no MP4 files, so native HLS is the only fallback, where the browser has it.
@@ -63,8 +63,8 @@ test('an engine that fails hands over only to the browser\'s own players, and de
 
 test('without debug, a fallback plays silently, and only a total failure shows on the element', async ({ page }) => {
   await routeByteRangePlaylist(page);
-  await openPage(page);
-  const id = await addVideo(page, { src: BYTE_RANGE, engine: 'micro', priority: true });
+  await openPage(page, { engine: 'micro' });
+  const id = await addVideo(page, { src: BYTE_RANGE, priority: true });
   const canPlayNatively = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '');
   await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 20_000 }).toBe(canPlayNatively ? 'playing' : 'error');
   const { events } = await snapshot(page, id);
@@ -73,15 +73,15 @@ test('without debug, a fallback plays silently, and only a total failure shows o
   else expect(await shownError(page, id)).toMatch(/^Background video error: micro: unsupported stream: unsupported tag #EXT-X-BYTERANGE/);
 });
 
-test('engine="micro" without its import fails over like any engine, and says which import is missing', async ({ page }) => {
-  await page.goto('/test/pages/no-micro.html');
-  await page.waitForFunction(() => customElements.get('background-player') !== undefined);
-  const messages: string[] = [];
-  page.on('console', (message) => messages.push(message.text()));
-  const id = await addVideo(page, { src: FIXTURES.loop30, engine: 'micro', priority: true });
-  await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
-  const { state, stats, events } = await snapshot(page, id);
-  if (state === 'playing') expect(stats?.engine).toBe('native');
-  else expect(events.join()).toContain('the micro engine is not imported');
-  expect(messages.join()).toContain('/micro');
+test('a page that does not import the micro engine plays with hls.js, and never loads the micro engine', async ({ page }) => {
+  test.skip(Boolean(process.env.ENGINE), 'checks the default engine');
+  const scripts: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'script') scripts.push(request.url());
+  });
+  await openPage(page, { engine: 'hls.js' });
+  const id = await addVideo(page, { src: FIXTURES.loop30, priority: true });
+  await waitForState(page, id, 'playing');
+  expect((await snapshot(page, id)).stats?.engine).toBe('hls.js');
+  expect(scripts.some((url) => /micro/.test(url))).toBe(false);
 });

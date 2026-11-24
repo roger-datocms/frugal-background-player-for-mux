@@ -41,10 +41,10 @@ const ALL_STATES: readonly PlayerState[] = ['idle', 'static', 'loading', 'paused
 /** Attributes that rebuild the viewport observers. */
 const OBSERVER_ATTRIBUTES = ['mount-margin', 'unload-margin', 'play-threshold'];
 /** Attributes baked into a running player; changing one restarts it. */
-const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio', 'engine'];
+const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio'];
 /**
- * Test hook, set by test suites before the page loads: `globalThis.BACKGROUND_PLAYER_TEST = { engine }` makes that
- * engine the default for elements without an `engine` attribute, so every suite can run against every engine.
+ * Test hook, set by test suites before the page loads: `globalThis.BACKGROUND_PLAYER_TEST = { engine }` forces that
+ * engine on every element, so a suite can run against the browser's own HLS player too.
  */
 const testEngine = (): EngineName | undefined => (globalThis as { BACKGROUND_PLAYER_TEST?: { engine?: EngineName } }).BACKGROUND_PLAYER_TEST?.engine;
 /** Visibility is re-evaluated at each of these shares, so any `play-threshold` is noticed within 5%. */
@@ -381,8 +381,11 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     const element = createVideo();
     video = element;
     shadow.append(element);
+    // The page's micro import may evaluate right after the element's own module: choose once both have run.
+    await null;
+    if (token !== mountToken) return;
     // The element's own engine is chosen before anything plays. If it fails, only the browser's own players follow.
-    if (plan.length === 0) plan = fallbackPlan(chooseEngine(options.engine ?? testEngine() ?? null, element), element, source);
+    if (plan.length === 0) plan = fallbackPlan(chooseEngine(testEngine() ?? null, element), element, source);
     const name = plan[planStep]!;
     log('mounting with the', name, 'engine');
 

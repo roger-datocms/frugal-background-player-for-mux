@@ -1,18 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createEngine, type EngineEvents, type EngineOptions } from '../../src/engines/index.js';
+import { chooseEngine, createEngine, type EngineEvents, type EngineOptions } from '../../src/engines/index.js';
 import { mp4Urls } from '../../src/engines/mp4.js';
-import { readOptions } from '../../src/options.js';
-
-const attributes = (map: Record<string, string>) => (name: string) => map[name] ?? null;
-
-describe('engine option', () => {
-  it('reads the engine attribute, and ignores unknown names', () => {
-    expect(readOptions(attributes({ src: '/a.m3u8', engine: 'micro' })).engine).toBe('micro');
-    expect(readOptions(attributes({ src: '/a.m3u8', engine: 'hls.js' })).engine).toBe('hls.js');
-    expect(readOptions(attributes({ src: '/a.m3u8', engine: 'turbo' })).engine).toBeNull();
-    expect(readOptions(attributes({ src: '/a.m3u8' })).engine).toBeNull();
-  });
-});
 
 describe('mp4Urls', () => {
   const mux = { kind: 'mux' as const, playbackId: 'abc', domain: 'mux.com', clipStart: null, clipEnd: null };
@@ -36,11 +24,14 @@ describe('mp4Urls', () => {
 });
 
 describe('micro engine import', () => {
-  it('is missing until the page imports it', async () => {
+  it('makes micro the page\'s engine, where hls.js was', async () => {
+    const video = { canPlayType: () => '' } as unknown as HTMLVideoElement;
     const create = () => createEngine('micro', {} as EngineOptions, {} as EngineEvents);
-    expect(await create()).toEqual({ reason: expect.stringContaining('the micro engine is not imported') });
-    await import('../../src/micro.js');
-    // Node has no Media Source Extensions: the engine is found, and says so.
+    expect(chooseEngine(null, video)).toBe('hls.js');
+    expect(await create()).toEqual({ reason: 'the micro engine is not imported' });
+    await import('../../src/micro-playback-engine.js');
+    expect(chooseEngine(null, video)).toBe('micro');
+    // Node has no Media Source Extensions: the engine is there, and says so.
     expect(await create()).toEqual({ reason: expect.stringContaining('no Media Source Extensions') });
   });
 });

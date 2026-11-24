@@ -217,7 +217,6 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
 | `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
 | `debug` | Boolean | Default: off<br>`true`: changes nothing, adds information: logs to `console.debug`, shows every fallback on the element, and fires `debug` events |
-| `engine` | String | Default: hls.js<br>`'micro'`: **experimental** built-in engine, 8 kB instead of hls.js's 185 kB. Also needs its import: see [The micro engine](#the-micro-engine)<br>Without Media Source Extensions (iPhones before iOS 17.1), either becomes the browser's own HLS player |
 
 The video plays for every visitor by default. Set `respect-reduced-motion` and `respect-save-data` for better accessibility.
 
@@ -225,12 +224,14 @@ The video plays for every visitor by default. Set `respect-reduced-motion` and `
 
 The default engine, hls.js, is stable and well tested. The micro engine is an experimental rewrite for this one use: decorative background videos. It is about 8 kB gzipped against hls.js's 185 kB, so the video starts sooner, most of all on slow connections. It deliberately leaves out what hls.js offers beyond that: live streams, encrypted streams, captions, separate audio tracks (`include-audio`) and codecs other than H.264.
 
-It is a separate import, so it ships in your bundle only when you ask for it. Import it next to the element, then set `engine="micro"`. With script tags, load `standalone/micro.js` first.
+To use it, add one import next to the element's. Every video on the site then plays with the micro engine, and hls.js is never downloaded. There is nothing to set on the tag. With script tags, load `standalone/micro-playback-engine.js` first.
 
 ```js
-import 'unofficial-smart-background-player-for-mux/micro';
 import 'unofficial-smart-background-player-for-mux';
+import 'unofficial-smart-background-player-for-mux/micro-playback-engine';
 ```
+
+Without Media Source Extensions (iPhones before iOS 17.1), either engine becomes the browser's own HLS player.
 
 Feel free to try it, and tell us how it works for you.
 
@@ -287,7 +288,7 @@ Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/
 |---|---|---|
 | Comes as | Custom element, React | Custom element, React, Vue, Svelte, Astro |
 | Mux quality levels | Basic, Premium | Basic, Plus, Premium |
-| Script, gzipped | ~4 kB, no dependencies | ~6 kB, plus hls.js (~185 kB) near the first video. ~14 kB in all with `engine="micro"` |
+| Script, gzipped | ~4 kB, no dependencies | ~6 kB, plus hls.js (~185 kB) near the first video. ~14 kB in all with the micro engine |
 | Starts loading | At page load, on screen or not | Within two viewports, or at once with `priority` |
 | Plays | Autoplay: Chromium pauses it off screen, Firefox and WebKit don't | Only while half on screen, in a visible tab |
 | Buffers ahead | 15 s. Where it plays off screen, the whole loop | 10 s while playing; little while paused |

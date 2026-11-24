@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import 'unofficial-smart-background-player-for-mux/micro';
 import 'unofficial-smart-background-player-for-mux';
 
 const style = { display: 'block', width: '100%', aspectRatio: '16 / 9' };

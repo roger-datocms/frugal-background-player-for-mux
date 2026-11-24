@@ -1,5 +1,5 @@
 // Builds three flavours:
-// - dist/index.js, dist/element.js, dist/micro.js (the opt-in micro engine) and the framework wrappers (dist/react.js, dist/vue.js): ES modules for bundlers.
+// - dist/index.js, dist/element.js, dist/micro-playback-engine.js (the opt-in micro engine) and the framework wrappers (dist/react.js, dist/vue.js): ES modules for bundlers.
 //   hls.js stays an external import, so a page that also uses Mux Player (which imports the same hls.js) ships it
 //   once. The wrappers share the element's code through chunks, so importing several costs it once.
 // - dist/svelte/ and dist/astro/: component sources, which the app's own Svelte or Astro compiler builds.
@@ -12,7 +12,7 @@ rmSync('dist', { recursive: true, force: true });
 const shared = { bundle: true, format: 'esm', target: 'es2022', sourcemap: true, logLevel: 'info' };
 await build({
   ...shared,
-  entryPoints: ['src/index.ts', 'src/element.ts', 'src/micro.ts', 'src/props.ts', 'src/react.ts', 'src/vue.ts'],
+  entryPoints: ['src/index.ts', 'src/element.ts', 'src/micro-playback-engine.ts', 'src/props.ts', 'src/react.ts', 'src/vue.ts'],
   outdir: 'dist',
   external: ['hls.js', 'react', 'vue'],
   splitting: true,
@@ -22,7 +22,7 @@ writeFileSync('dist/react.js', `'use client';\n${readFileSync('dist/react.js', '
 for (const framework of ['svelte', 'astro']) cpSync(`src/${framework}`, `dist/${framework}`, { recursive: true });
 await build({
   ...shared,
-  entryPoints: { 'background-player': 'src/index.ts', micro: 'src/micro.ts' },
+  entryPoints: { 'background-player': 'src/index.ts', 'micro-playback-engine': 'src/micro-playback-engine.ts' },
   outdir: 'dist/standalone',
   splitting: true,
   minify: true,

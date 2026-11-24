@@ -35,10 +35,10 @@ test('without Media Source Extensions, every engine gives way to native HLS wher
     Reflect.deleteProperty(window, 'ManagedMediaSource');
     Reflect.deleteProperty(window, 'WebKitMediaSource');
   });
-  await openPage(page);
-  const canPlayNatively = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '');
-  const ids = [await addVideo(page, { src: FIXTURES.loop30 }), await addVideo(page, { src: FIXTURES.loop30, engine: 'micro' })];
-  for (const id of ids) {
+  for (const engine of ['hls.js', 'micro']) {
+    await openPage(page, { engine });
+    const canPlayNatively = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '');
+    const id = await addVideo(page, { src: FIXTURES.loop30 });
     if (!canPlayNatively) {
       await waitForState(page, id, 'error');
       expect((await snapshot(page, id)).events.join()).toContain('no Media Source Extensions');

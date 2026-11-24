@@ -41,7 +41,6 @@ const checkDevice = async (target, tunnel) => {
           const element = document.createElement('background-player');
           element.id = `video-${document.querySelectorAll('background-player').length + 1}`;
           for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
-          element.setAttribute('engine', engine);
           element.setAttribute('style', `position:absolute;left:0;top:${top}px;width:100%;aspect-ratio:16/9`);
           const errors = [];
           element.addEventListener('error', (event) => errors.push(event.detail.reason));

@@ -39,8 +39,6 @@ export type BackgroundPlayerProps = {
   maxLoopMemory?: number;
   customDomain?: string;
   debug?: boolean;
-  /** Experimental: `'micro'` plays with the built-in micro engine instead of hls.js. */
-  engine?: 'micro' | 'hls.js' | 'native';
 };
 
 /** `detail` of the element's `statechange` event. Wrappers also report the state at mount, with `previous: null`. */
@@ -84,7 +82,6 @@ export const PROP_ATTRIBUTES = {
   maxLoopMemory: 'max-loop-memory',
   customDomain: 'custom-domain',
   debug: 'debug',
-  engine: 'engine',
 } as const satisfies Record<keyof BackgroundPlayerProps, string>;
 
 /**

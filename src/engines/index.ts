@@ -6,38 +6,27 @@ export type { Engine, EngineEvents, EngineName, EngineOptions, EngineStats } fro
 export { canPlayNativeHls } from './native.js';
 export { MAX_DPR } from './policy.js';
 
-const PACKAGE_NAME = 'unofficial-smart-background-player-for-mux';
-
 export type CreateEngine = (options: EngineOptions, events: EngineEvents) => Engine;
 
-/** Engines a page adds with an import of its own (`…/micro`). They are part of the page's bundle, never loaded on demand. */
-const registered = new Map<EngineName, () => CreateEngine | string>();
-let hasWarnedAboutMicro = false;
+/** The micro engine, once the page imports `…/micro-playback-engine`. It ships in the page's own bundle, never on demand. */
+let microEngine: (() => CreateEngine | string) | null = null;
 
 /**
- * Adds an engine that the page imports itself.
+ * Makes the micro engine the page's engine: every element uses it instead of hls.js. Called by `…/micro-playback-engine`.
  *
  * @param resolve - Returns the engine's constructor, or the reason it can't run in this browser
  */
-export const registerEngine = (name: EngineName, resolve: () => CreateEngine | string): void => {
-  registered.set(name, resolve);
+export const useMicroEngine = (resolve: () => CreateEngine | string): void => {
+  microEngine = resolve;
 };
 
 /**
  * Each engine resolves to its constructor, or to the reason it can't run in this browser. hls.js and the MP4 player
- * load their code on first use, so a page pays only for what it uses. The micro engine is small, so the page imports
- * it (`…/micro`) and it comes with the page's own bundle.
+ * load their code on first use, so a page pays only for what it uses. The micro engine is small, so a page that wants
+ * it imports it (`…/micro-playback-engine`) and it comes with the page's own bundle.
  */
 const ENGINES: Record<EngineName, (options: EngineOptions) => Promise<CreateEngine | string>> = {
-  micro: async () => {
-    // The module that registers the engine may evaluate right after the element's: let it.
-    await null;
-    const resolve = registered.get('micro');
-    if (resolve) return resolve();
-    if (!hasWarnedAboutMicro) console.error(`[background-player] engine="micro" needs its own import: import '${PACKAGE_NAME}/micro'`);
-    hasWarnedAboutMicro = true;
-    return `the micro engine is not imported (import '${PACKAGE_NAME}/micro')`;
-  },
+  micro: async () => microEngine?.() ?? 'the micro engine is not imported',
   'hls.js': async () => {
     const { createHlsEngine, loadHls } = await import('./hlsjs.js');
     const HlsClass = await loadHls();
@@ -59,13 +48,15 @@ const hasMediaSource = (): boolean => {
 };
 
 /**
- * The engine an element uses, for good: the one the page names, else hls.js. Both play through Media Source
+ * The engine an element uses, for good: micro when the page imported it, else hls.js. Both play through Media Source
  * Extensions, so where those are missing (iPhones before iOS 17.1) and the browser plays HLS itself, the element uses
  * the browser's own player instead. Chosen from what the browser supports, before anything plays; afterwards only
  * fallbackPlan's browser players follow it.
+ *
+ * @param forced - An engine a test suite forces, or null
  */
-export const chooseEngine = (requested: EngineName | null, video: HTMLVideoElement): EngineName => {
-  const name = requested ?? 'hls.js';
+export const chooseEngine = (forced: EngineName | null, video: HTMLVideoElement): EngineName => {
+  const name = forced ?? (microEngine ? 'micro' : 'hls.js');
   return name !== 'native' && !hasMediaSource() && canPlayNativeHls(video) ? 'native' : name;
 };
 

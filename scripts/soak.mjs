@@ -19,13 +19,12 @@ const requests = [];
 page.on('request', (request) => {
   if (/\.mux\.com\//.test(request.url())) requests.push({ at: Date.now(), url: request.url() });
 });
-await page.goto('http://localhost:4173/test/pages/blank.html');
+await page.goto(`http://localhost:4173/test/pages/${ENGINE === 'micro' ? 'micro' : 'blank'}.html`);
 await page.evaluate(([ids, engine]) => {
   for (const [index, id] of ids.entries()) {
     const element = document.createElement('background-player');
     element.id = `v${index}`;
     element.setAttribute('playback-id', id);
-    element.setAttribute('engine', engine);
     element.style.cssText = `display:block;position:absolute;left:${(index % 2) * 640}px;top:${Math.floor(index / 2) * 360}px;width:620px;height:340px`;
     const waits = [];
     element.addEventListener('statechange', (event) => {

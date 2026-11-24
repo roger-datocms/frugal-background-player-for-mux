@@ -40,7 +40,6 @@ export const VueBackgroundPlayer = defineComponent({
     maxLoopMemory: Number,
     customDomain: String,
     debug: Boolean,
-    engine: String as PropType<'micro' | 'hls.js' | 'native'>,
   },
   emits: {
     stateChange: (_detail: StateChangeDetail) => true,
