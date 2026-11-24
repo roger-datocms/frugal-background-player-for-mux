@@ -158,7 +158,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
 
   /** True unless the visitor asked for less motion or less data and the page didn't overrule it. */
   const isMotionAllowed = (): boolean =>
-    (options.reducedMotion === 'play' || !reducedMotionQuery?.matches) && (options.saveData === 'play' || !connection?.saveData);
+    !(options.shouldRespectReducedMotion && reducedMotionQuery?.matches) && !(options.shouldRespectSaveData && connection?.saveData);
 
   /** Reserves the element's height from its aspect ratio, but only when the page's CSS gives it none. */
   const updateSizer = (): void => {
@@ -349,7 +349,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       planStep += 1;
       // A fallback plays, so visitors see the video; with `debug`, testers also see why.
       errorBox.textContent = `Background video: ${reason}. Playing with ${nextEngine} instead.`;
-      errorBox.hidden = !options.isDebug;
+      errorBox.hidden = !options.isDebug || options.isErrorMessageHidden;
       update();
       return;
     }
@@ -358,10 +358,10 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
 
   const fail = (reason: string): void => {
     hasFailed = true;
-    // Only the poster shows: say so on the element, so nobody mistakes it for a still image. Pages can restyle it or
-    // hide it with ::part(error).
+    // Only the poster shows: say so on the element, so nobody mistakes it for a still image. Pages can restyle it
+    // with ::part(error), or turn it off with `hide-error-message`.
     errorBox.textContent = `Background video error: ${reason}`;
-    errorBox.hidden = false;
+    errorBox.hidden = options.isErrorMessageHidden;
     host.dispatchEvent(new CustomEvent('error', { detail: { reason } }));
     const retryDelay = FAILURE_RETRY_DELAYS_MS[failures];
     failures += 1;
@@ -409,7 +409,10 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       },
     };
 
-    const result = await createEngine(name, engineOptions, events);
+    // An engine's code loads on first use, and that can fail (offline, or a deploy that renamed the chunk).
+    const result = await createEngine(name, engineOptions, events).catch((error: unknown) => ({
+      reason: `its code could not be loaded (${error instanceof Error ? error.message : String(error)})`,
+    }));
     if (token !== mountToken) {
       if ('engine' in result) result.engine.destroy();
       return;
@@ -439,6 +442,9 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     return scroller !== null && (scroller.scrollHeight > scroller.clientHeight + 1 || scroller.scrollWidth > scroller.clientWidth + 1);
   };
 
+  /** False under `display: none`, where a player would download a segment nobody sees. */
+  const isRendered = (): boolean => host.getClientRects().length > 0;
+
   /** Brings the player in line with the current facts. Safe to call at any time. */
   const update = (): void => {
     if (!isConnected) return;
@@ -449,7 +455,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (video && (!canMount || !isKept)) {
       log('unmounting');
       unmount();
-    } else if (!video && canMount && isKept && (isNearby || (options.isPriority && !hasObserved))) {
+    } else if (!video && canMount && isKept && (isNearby || (options.isPriority && !hasObserved && isRendered()))) {
       void mount();
     }
 
@@ -577,6 +583,8 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     }
     if (has(SOURCE_ATTRIBUTES) || has(ENGINE_ATTRIBUTES)) unmount();
     if (has(OBSERVER_ATTRIBUTES)) observe();
+    if (options.isErrorMessageHidden) errorBox.hidden = true;
+    else if (hasFailed) errorBox.hidden = false;
     updatePoster();
     updateSizer();
     update();

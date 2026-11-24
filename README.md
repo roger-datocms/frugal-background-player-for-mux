@@ -33,6 +33,8 @@ At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run
 npm install github:datocms/mux-smarter-background-video-player
 ```
 
+Install with npm. Other package managers aren't supported.
+
 ## With any Mux video
 
 ```js
@@ -182,7 +184,7 @@ Each component renders one `<background-player>` tag. It passes `class`, `style`
 .hero-video::part(video) { filter: brightness(0.8); }
 .hero-video:state(playing) { outline: 2px solid lime; }
 .hero-video::part(play) { background: rebeccapurple; }
-.hero-video::part(error) { display: none; }   /* hides the error on the poster */
+.hero-video::part(error) { font-size: 14px; } /* the message when the video can't play */
 ```
 
 In Svelte, style a component's class with `:global(.hero-video)`.
@@ -203,8 +205,9 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `paused` | Boolean | Default: off. The element plays on screen and pauses off screen by itself<br>`true`: holds the current frame, even on screen<br>For your own pause button. `play()` and `pause()` toggle it |
 | `no-loop` | Boolean | Default: off, loops<br>`true`: stops on the last frame |
 | `include-audio` | Boolean | Default: off, skips the separate audio track<br>`true`: downloads it on Basic and Premium videos<br>Plus videos (DatoCMS) carry audio in the video segments either way |
-| `reduced-motion` | String | Default: plays for every visitor<br>`'poster'`: poster only, no video, for visitors who prefer reduced motion |
-| `save-data` | String | Default: plays for every visitor<br>`'poster'`: poster only, no video, for visitors who asked to save data |
+| `respect-reduced-motion` | Boolean | Default: off, plays for every visitor<br>`true`: poster only, no video, for visitors who prefer reduced motion |
+| `respect-save-data` | Boolean | Default: off, plays for every visitor<br>`true`: poster only, no video, for visitors who asked to save data |
+| `hide-error-message` | Boolean | Default: off. When every fallback failed, the poster shows why<br>`true`: no message on the element. The `error` event still fires |
 | `max-resolution` | String | Default: `'1080p'`<br>`'270p'`, `'360p'`, `'480p'`, `'540p'`, `'720p'`, `'1440p'`, `'2160p'`<br>Above 1080p, DatoCMS bills seconds 3× |
 | `preload` | String | Default: preloads the first segment near the viewport<br>`'none'`: fetches only the playlist until visible |
 | `buffer` | Number (seconds) | Default: `10`<br>`1` or more, e.g. `15`<br>How far ahead to buffer while playing |
@@ -216,7 +219,7 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `debug` | Boolean | Default: off<br>`true`: changes nothing, adds information: logs to `console.debug`, shows every fallback on the element, and fires `debug` events |
 | `engine` | String | Default: hls.js<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>Without Media Source Extensions (iPhones before iOS 17.1), either becomes the browser's own HLS player |
 
-`reduced-motion` and `save-data` default to playing for everyone. Set them to `poster` for better accessibility.
+The video plays for every visitor by default. Set `respect-reduced-motion` and `respect-save-data` for better accessibility.
 
 ## Properties, methods and events
 
@@ -234,7 +237,7 @@ React's ref is the element. Vue exposes it as `element` on a template ref; Svelt
 Callbacks: `onStateChange`, `onError` and `onDebug` in React, `@state-change`, `@error` and `@debug` in Vue, `onstatechange`, `onerror` and `ondebug` in Svelte. The state callback also fires on mount, with `previous: null`. In Astro, add a listener in a `<script>`.
 
 - `idle`: no player yet, or no source.
-- `static`: the visitor prefers less motion or data, and you set `poster` for it.
+- `static`: the visitor prefers less motion or data, and you chose to respect it.
 - `loading`: fetching the first frame.
 - `paused`: ready, off screen, or paused by the page.
 - `playing`
@@ -248,7 +251,7 @@ When an engine fails, the element falls back to the browser's own players: nativ
 
 - **Public playback IDs only:** no signed playback or DRM.
 - **No sound, controls, captions or live streams.** Use Mux Player for those.
-- **Content Security Policy:** allow `worker-src blob:`, `media-src blob:`, and `connect-src` and `img-src` for `*.mux.com`.
+- **Content Security Policy:** allow `worker-src blob:`, `media-src blob: https://*.mux.com`, and `connect-src` and `img-src` for `https://*.mux.com`.
 - **iPhones before iOS 17.1** use native HLS, so Safari decides the buffer. Lazy loading, the quality cap and pausing still work.
 - **Memory:** players stay loaded. On pages with dozens of videos, set `unload-margin`.
 

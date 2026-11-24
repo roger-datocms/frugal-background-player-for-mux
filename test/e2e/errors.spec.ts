@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addVideo, FIXTURES, openPage, snapshot, waitForState } from './helpers';
+import { addVideo, FIXTURES, openPage, shownError, snapshot, trackErrors, waitForState } from './helpers';
 
 test('reports a missing stream, and recovers when given a working one', async ({ page }) => {
   await openPage(page);
@@ -49,4 +49,29 @@ test('without Media Source Extensions, every engine gives way to native HLS wher
     const outcome = await snapshot(page, id);
     if (outcome.state === 'playing') expect(outcome.stats?.engine).toBe('native');
   }
+});
+
+test('an engine whose code fails to load counts as a failed engine, not a player stuck loading', async ({ page }) => {
+  await page.route(/\/chunks\/(hlsjs|micro)-/, (route) => route.abort());
+  await openPage(page);
+  const errors = trackErrors(page);
+  const id = await addVideo(page, { src: FIXTURES.loop30, priority: true });
+  // The browser's own HLS player takes over where there is one; elsewhere the element reports the error.
+  await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
+  const { state, stats, events } = await snapshot(page, id);
+  if (state === 'playing') expect(stats?.engine).toBe('native');
+  else expect(events.join()).toContain('could not be loaded');
+  expect(errors.filter((error) => /unhandled|dynamically imported/i.test(error))).toEqual([]);
+});
+
+test('shows the reason on the element after a total failure, unless hide-error-message is set', async ({ page }) => {
+  await openPage(page);
+  const shown = await addVideo(page, { src: '/missing/master.m3u8' });
+  const hidden = await addVideo(page, { src: '/missing/master.m3u8', 'hide-error-message': true }, { top: 380 });
+  await waitForState(page, shown, 'error', 60_000);
+  await waitForState(page, hidden, 'error', 60_000);
+  expect(await shownError(page, shown)).toMatch(/^Background video error: /);
+  expect(await shownError(page, hidden)).toBeNull();
+  // The event still tells the page.
+  expect((await snapshot(page, hidden)).events.some((event) => event.startsWith('error: '))).toBe(true);
 });

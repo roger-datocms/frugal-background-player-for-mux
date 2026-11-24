@@ -31,10 +31,10 @@ test('treats paused="false" as not paused, as frameworks write it', async ({ pag
   expect(await page.evaluate((id) => document.getElementById(id)!.shadowRoot!.querySelector('video')!.loop, id)).toBe(true);
 });
 
-test('with reduced-motion="poster", shows only the poster when the visitor prefers reduced motion, and reacts when that changes', async ({ page }) => {
+test('with respect-reduced-motion, shows only the poster when the visitor prefers reduced motion, and reacts when that changes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const requests = trackRequests(page);
-  const still = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster, priority: true, 'reduced-motion': 'poster' });
+  const still = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster, priority: true, 'respect-reduced-motion': true });
   const moving = await addVideo(page, { src: FIXTURES.loop10Cmaf }, { top: 380 });
   await waitForState(page, still, 'static');
   await waitForState(page, moving, 'playing');

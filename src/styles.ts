@@ -52,7 +52,7 @@ video[data-shown] {
   object-fit: var(--background-video-object-fit, cover);
   object-position: var(--background-video-object-position, center);
 }
-/* What went wrong, on the element itself. Pages can restyle or hide it with ::part(error). */
+/* What went wrong, on the element itself. Pages can restyle it with ::part(error), or turn it off with hide-error-message. */
 [part='error'] {
   position: absolute;
   z-index: 1;

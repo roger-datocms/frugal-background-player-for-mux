@@ -12,6 +12,8 @@ import { gzipSync } from 'node:zlib';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 4173);
+// This machine only, unless HOST says otherwise: the server serves the whole repository.
+const HOST = process.env.HOST ?? '127.0.0.1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -56,7 +58,7 @@ createServer((request, response) => {
   const file = normalize(join(ROOT, path === '/' ? '/demo/index.html' : path));
   let size;
   try {
-    if (!file.startsWith(ROOT) || path.startsWith('/missing/')) throw new Error('outside root');
+    if (!file.startsWith(ROOT) || path.startsWith('/missing/') || /\/\./.test(path)) throw new Error('outside root');
     const info = statSync(file);
     if (!info.isFile()) throw new Error('not a file');
     size = info.size;
@@ -86,7 +88,7 @@ createServer((request, response) => {
   response.writeHead(200, { ...headers, 'Content-Length': size });
   if (slow) throttle(createReadStream(file), response, Number(slow[1]));
   else createReadStream(file).pipe(response);
-}).listen(PORT, () => {
+}).listen(PORT, HOST, () => {
   console.log(`http://localhost:${PORT}/`);
   if (process.argv.includes('--open')) spawn('open', [`http://localhost:${PORT}/`], { stdio: 'ignore' });
 });

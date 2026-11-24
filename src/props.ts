@@ -30,8 +30,12 @@ export type BackgroundPlayerProps = {
   paused?: boolean;
   noLoop?: boolean;
   includeAudio?: boolean;
-  reducedMotion?: 'poster' | 'play';
-  saveData?: 'poster' | 'play';
+  /** Poster only, for visitors who prefer reduced motion. */
+  respectReducedMotion?: boolean;
+  /** Poster only, for visitors who asked to save data. */
+  respectSaveData?: boolean;
+  /** Show no message on the element when the video can't play. */
+  hideErrorMessage?: boolean;
   maxLoopMemory?: number;
   customDomain?: string;
   debug?: boolean;
@@ -74,8 +78,9 @@ export const PROP_ATTRIBUTES = {
   paused: 'paused',
   noLoop: 'no-loop',
   includeAudio: 'include-audio',
-  reducedMotion: 'reduced-motion',
-  saveData: 'save-data',
+  respectReducedMotion: 'respect-reduced-motion',
+  respectSaveData: 'respect-save-data',
+  hideErrorMessage: 'hide-error-message',
   maxLoopMemory: 'max-loop-memory',
   customDomain: 'custom-domain',
   debug: 'debug',

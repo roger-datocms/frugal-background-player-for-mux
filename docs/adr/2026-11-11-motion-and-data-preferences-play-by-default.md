@@ -1,5 +1,8 @@
 # Reduced motion and save data play by default
 
+Amended 2026-11-24: the opt-ins are now the booleans `respect-reduced-motion` and `respect-save-data`. They replace
+`reduced-motion="poster"` and `save-data="poster"`. How far to honour these preferences is each page's call.
+
 ## Context
 
 Browsers report two visitor preferences: `prefers-reduced-motion` and the Save-Data hint. Until 2026-11-11, the

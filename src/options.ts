@@ -33,9 +33,11 @@ export type Options = {
   isPosterHidden: boolean;
   /** `width / height` of the video, to reserve space before the poster loads. */
   aspectRatio: { width: number; height: number } | null;
-  /** What to do when the visitor prefers reduced motion or asked to save data. */
-  reducedMotion: 'poster' | 'play';
-  saveData: 'poster' | 'play';
+  /** Show only the poster to visitors who prefer reduced motion, or who asked to save data. */
+  shouldRespectReducedMotion: boolean;
+  shouldRespectSaveData: boolean;
+  /** Show no message on the element when every engine failed. */
+  isErrorMessageHidden: boolean;
   isDebug: boolean;
   /** The engine this element uses, for good. Null for hls.js. Without MSE, native HLS replaces either. */
   engine: EngineName | null;
@@ -69,13 +71,17 @@ export const OBSERVED_ATTRIBUTES = [
   'poster',
   'no-poster',
   'aspect-ratio',
-  'reduced-motion',
-  'save-data',
+  'respect-reduced-motion',
+  'respect-save-data',
+  'hide-error-message',
   'debug',
   'engine',
 ] as const;
 
 const ENGINE_NAMES: readonly EngineName[] = ['micro', 'hls.js', 'native'];
+
+/** A bare hostname. Anything else in `custom-domain` (`@`, `/`, `?`) could point the requests at another host. */
+const HOSTNAME = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/i;
 
 /** A finite number at or above `min`, or the fallback. */
 const numberOr = (value: string | null, fallback: number, min = 0): number => {
@@ -124,13 +130,14 @@ export const readOptions = (get: (name: string) => string | null): Options => {
   };
   const playbackId = get('playback-id')?.trim();
   const src = get('src')?.trim();
+  const customDomain = get('custom-domain')?.trim() ?? '';
   const clipStart = secondsOrNull(get('clip-start'));
   const clipEnd = secondsOrNull(get('clip-end'));
   const source: Source | null = playbackId
     ? {
         kind: 'mux',
         playbackId,
-        domain: get('custom-domain')?.trim() || 'mux.com',
+        domain: HOSTNAME.test(customDomain) ? customDomain : 'mux.com',
         clipStart,
         // An end at or before the start would make an empty clip; ignore it.
         clipEnd: clipEnd !== null && clipEnd > (clipStart ?? 0) ? clipEnd : null,
@@ -161,8 +168,9 @@ export const readOptions = (get: (name: string) => string | null): Options => {
     isPosterHidden: has('no-poster'),
     aspectRatio: parseAspectRatio(get('aspect-ratio')),
     // Customers want background videos to play for everyone, so honouring these preferences is opt-in.
-    reducedMotion: get('reduced-motion') === 'poster' ? 'poster' : 'play',
-    saveData: get('save-data') === 'poster' ? 'poster' : 'play',
+    shouldRespectReducedMotion: has('respect-reduced-motion'),
+    shouldRespectSaveData: has('respect-save-data'),
+    isErrorMessageHidden: has('hide-error-message'),
     isDebug: has('debug'),
     engine: ENGINE_NAMES.find((name) => name === get('engine')?.trim()) ?? null,
   };

@@ -1,5 +1,8 @@
 # Failed engines fall back to the browser's own players; `debug` only adds information
 
+Amended 2026-11-24: `hide-error-message` turns the message on the element off. It shows by default. The `error`
+and `debug` events fire either way.
+
 ## Context
 
 The 2026-11-11 decision gave each element one engine for good. A failure showed as an error on the element, so

@@ -116,6 +116,17 @@ test('priority mounts at once, without waiting for the viewport observers', asyn
   await waitForState(page, id, 'playing');
 });
 
+test('priority loads nothing under display: none, and plays once shown', async ({ page }) => {
+  const segments = trackSegments(page);
+  // The usual pair of a desktop and a mobile hero: CSS hides one, and it must not cost a segment.
+  const id = await addVideo(page, { src: FIXTURES.loop30, priority: true, hidden: true });
+  await page.waitForTimeout(1500);
+  expect((await snapshot(page, id)).hasVideo).toBe(false);
+  expect(segments).toHaveLength(0);
+  await page.evaluate((id) => document.getElementById(id)!.removeAttribute('hidden'), id);
+  await waitForState(page, id, 'playing');
+});
+
 test('preload="none" loads no media until the element is visible', async ({ page }) => {
   const segments = trackSegments(page);
   const top = VIEWPORT_HEIGHT * 2;
