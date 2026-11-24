@@ -141,14 +141,20 @@ describe('options', () => {
       maxTier: 1080,
       isLooping: true,
       isPausedByUser: false,
-      reducedMotion: 'play',
-      saveData: 'play',
+      shouldRespectReducedMotion: false,
+      shouldRespectSaveData: false,
+      isErrorMessageHidden: false,
     });
     expect(readOptions(attributes({})).source).toBeNull();
     expect(readOptions(attributes({ src: ' /a.m3u8 ' })).source).toEqual({ kind: 'url', url: '/a.m3u8' });
   });
 
   it('reads boolean attributes, treating "false" as absent', () => {
+    expect(readOptions(attributes({ src: '/a.m3u8', 'respect-reduced-motion': '', 'respect-save-data': '', 'hide-error-message': '' }))).toMatchObject({
+      shouldRespectReducedMotion: true,
+      shouldRespectSaveData: true,
+      isErrorMessageHidden: true,
+    });
     expect(readOptions(attributes({ src: '/a.m3u8', paused: '', priority: 'priority', 'no-loop': 'true', debug: '' }))).toMatchObject({
       isPausedByUser: true,
       isPriority: true,
@@ -164,6 +170,13 @@ describe('options', () => {
 
   it('prefers a playback ID over src', () => {
     expect(readOptions(attributes({ 'playback-id': 'abc', src: '/a.m3u8' })).source).toMatchObject({ kind: 'mux' });
+  });
+
+  it('takes only a bare hostname as custom-domain, so the requests can go to no other host', () => {
+    expect(readOptions(attributes({ 'playback-id': 'a', 'custom-domain': ' video.example.com ' })).source).toMatchObject({ domain: 'video.example.com' });
+    for (const domain of ['x@evil.example', 'evil.example/path?', 'evil.example#', 'a b', '']) {
+      expect(readOptions(attributes({ 'playback-id': 'a', 'custom-domain': domain })).source).toMatchObject({ domain: 'mux.com' });
+    }
   });
 
   it('reads clips, ignoring an end before the start', () => {

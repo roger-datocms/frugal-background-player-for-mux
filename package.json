@@ -67,6 +67,8 @@
     "test:safari": "npm run build && node test/browsers/run.mjs",
     "test:firefox": "npm run build && node test/browsers/run.mjs --browser firefox",
     "test:android": "npm run build && node test/browsers/run.mjs --android",
+    "check:remux": "tsx scripts/check-remux.mts",
+    "measure-start": "npm run build && tsx scripts/measure-start.mjs",
     "test:frameworks": "node test/frameworks/prepare.mjs && playwright test -c playwright.frameworks.config.ts",
     "compare": "npm run build && node scripts/compare.mjs",
     "demo-video": "npm run build && node scripts/demo-video.mjs",
@@ -84,6 +86,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "svelte": "^5.57.3",
+    "tsx": "^4.23.15",
     "typescript": "^5.6.0",
     "vitest": "^3.0.0",
     "vue": "^3.5.45"

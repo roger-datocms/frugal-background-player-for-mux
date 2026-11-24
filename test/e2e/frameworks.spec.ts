@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { useEngineUnderTest } from './helpers';
 
 /** Loads React and Vue from esm.sh, so it needs the network: tagged `@mux` with the other online tests. */
 test('@mux plays as a plain tag in HTML, React 18, React 19 and Vue 3', async ({ page }) => {
@@ -7,6 +8,7 @@ test('@mux plays as a plain tag in HTML, React 18, React 19 and Vue 3', async ({
   page.on('console', (message) => {
     if (message.type() === 'error' || message.type() === 'warning') errors.push(message.text());
   });
+  await useEngineUnderTest(page);
   await page.goto('/test/pages/frameworks.html');
   await page.waitForFunction(() => (window as unknown as { frameworksReady?: boolean }).frameworksReady === true, null, { timeout: 60_000 });
   for (const host of ['html', 'react18', 'react19', 'vue']) {

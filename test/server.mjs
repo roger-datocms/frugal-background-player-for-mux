@@ -1,15 +1,19 @@
 // Static server for the tests and the demo. Serves the repository root.
 //   /slow/<kbps>/<path>   the same file, throttled to that many kilobits per second
 //   /missing/...          always 404
-// Responses are never cached, so every re-request of a segment is visible to the tests.
+// Responses are never cached, so every re-request of a segment is visible to the tests. JavaScript is gzipped, as
+// production hosts serve it, so script sizes and timings measured here hold elsewhere.
 import { spawn } from 'node:child_process';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PORT = Number(process.env.PORT ?? 4173);
+// This machine only, unless HOST says otherwise: the server serves the whole repository.
+const HOST = process.env.HOST ?? '127.0.0.1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -54,7 +58,7 @@ createServer((request, response) => {
   const file = normalize(join(ROOT, path === '/' ? '/demo/index.html' : path));
   let size;
   try {
-    if (!file.startsWith(ROOT) || path.startsWith('/missing/')) throw new Error('outside root');
+    if (!file.startsWith(ROOT) || path.startsWith('/missing/') || /\/\./.test(path)) throw new Error('outside root');
     const info = statSync(file);
     if (!info.isFile()) throw new Error('not a file');
     size = info.size;
@@ -76,10 +80,15 @@ createServer((request, response) => {
     createReadStream(file, { start, end }).pipe(response);
     return;
   }
+  if (!slow && /\.m?js$/.test(file) && /\bgzip\b/.test(request.headers['accept-encoding'] ?? '')) {
+    const body = gzipSync(readFileSync(file));
+    response.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': body.length, Vary: 'Accept-Encoding' }).end(body);
+    return;
+  }
   response.writeHead(200, { ...headers, 'Content-Length': size });
   if (slow) throttle(createReadStream(file), response, Number(slow[1]));
   else createReadStream(file).pipe(response);
-}).listen(PORT, () => {
+}).listen(PORT, HOST, () => {
   console.log(`http://localhost:${PORT}/`);
   if (process.argv.includes('--open')) spawn('open', [`http://localhost:${PORT}/`], { stdio: 'ignore' });
 });

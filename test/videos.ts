@@ -1,6 +1,6 @@
 /**
- * Mux videos for the tests that need the network. They live in the DatoCMS project kept for these tests, copied from www.datocms.com videos, so test runs don't add
- * streaming to the website's videos.
+ * Mux videos for the tests that need the network. They live in a DatoCMS project kept for these tests, copied from
+ * www.datocms.com videos, so test runs don't add streaming to the website's videos.
  */
 export const VIDEOS = {
   /** 10.7 s, 3 segments, 480×270 to 1920×1080. */

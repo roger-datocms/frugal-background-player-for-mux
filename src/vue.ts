@@ -1,8 +1,8 @@
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, type PropType } from 'vue';
 import { DEFAULT_TAG_NAME, defineBackgroundPlayer, type BackgroundPlayerElement } from './element.js';
-import { toAttributes, type ErrorDetail, type MaxResolution, type StateChangeDetail } from './props.js';
+import { toAttributes, type DebugDetail, type ErrorDetail, type MaxResolution, type StateChangeDetail } from './props.js';
 
-export type { MaxResolution, BackgroundPlayerProps, StateChangeDetail, ErrorDetail } from './props.js';
+export type { MaxResolution, BackgroundPlayerProps, StateChangeDetail, ErrorDetail, DebugDetail } from './props.js';
 export type { BackgroundPlayerElement } from './element.js';
 export type { PlayerState } from './controller.js';
 
@@ -34,15 +34,18 @@ export const VueBackgroundPlayer = defineComponent({
     paused: Boolean,
     noLoop: Boolean,
     includeAudio: Boolean,
-    reducedMotion: String as PropType<'poster' | 'play'>,
-    saveData: String as PropType<'poster' | 'play'>,
+    respectReducedMotion: Boolean,
+    respectSaveData: Boolean,
+    hideErrorMessage: Boolean,
     maxLoopMemory: Number,
     customDomain: String,
     debug: Boolean,
+    engine: String as PropType<'micro' | 'hls.js' | 'native'>,
   },
   emits: {
     stateChange: (_detail: StateChangeDetail) => true,
     error: (_detail: ErrorDetail) => true,
+    debug: (_detail: DebugDetail) => true,
   },
   setup(props, { emit, slots, expose }) {
     const element = shallowRef<BackgroundPlayerElement | null>(null);
@@ -50,6 +53,7 @@ export const VueBackgroundPlayer = defineComponent({
 
     const handleStateChange = (event: Event): void => emit('stateChange', (event as CustomEvent<StateChangeDetail>).detail);
     const handleError = (event: Event): void => emit('error', (event as CustomEvent<ErrorDetail>).detail);
+    const handleDebug = (event: Event): void => emit('debug', (event as CustomEvent<DebugDetail>).detail);
 
     onMounted(() => {
       const target = element.value;
@@ -58,11 +62,13 @@ export const VueBackgroundPlayer = defineComponent({
       emit('stateChange', { state: target.state, previous: null });
       target.addEventListener('statechange', handleStateChange);
       target.addEventListener('error', handleError);
+      target.addEventListener('debug', handleDebug);
     });
 
     onBeforeUnmount(() => {
       element.value?.removeEventListener('statechange', handleStateChange);
       element.value?.removeEventListener('error', handleError);
+      element.value?.removeEventListener('debug', handleDebug);
     });
 
     return () => h(DEFAULT_TAG_NAME, { ...toAttributes({ ...props }), ref: element }, slots.default?.());

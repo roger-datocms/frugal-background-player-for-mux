@@ -1,109 +1,34 @@
 import type Hls from 'hls.js';
 import type { ErrorData, HlsConfig } from 'hls.js';
-import { bufferedAhead, isFullyBuffered } from './buffer.js';
-import { getBandwidthEstimate, setBandwidthEstimate } from './coordinator.js';
-import { streamUrl, tierForSize, type Source } from './mux.js';
-import { loopMegabytes, parsePlaylistRenditions, pickCapIndex, requiredWidth, type Rendition } from './sizing.js';
+import { bufferedAhead, isFullyBuffered } from '../buffer.js';
+import { getBandwidthEstimate, setBandwidthEstimate } from '../coordinator.js';
+import { streamUrl } from '../mux.js';
+import { loopMegabytes, pickCapIndex, requiredWidth, type Rendition } from '../sizing.js';
+import {
+  NETWORK_RETRY_DELAYS_MS,
+  PRELOAD_SECONDS,
+  QUICK_START_HEADROOM,
+  servedDpr,
+  STALL_BUFFER_SECONDS,
+  START_GAP_SECONDS,
+  UNLIMITED_ESTIMATE,
+  UPGRADE_HEADROOM,
+} from './policy.js';
+import type { Engine, EngineEvents, EngineOptions } from './types.js';
 
 type HlsStatic = typeof Hls;
 
-/** Buffer target before playback: any value below one segment loads exactly the first segment. */
-const PRELOAD_SECONDS = 2;
 /** Back buffer for loops too large to keep whole. It matches Mux Player's default. */
 const PARTIAL_BACK_BUFFER_SECONDS = 30;
-/** Device pixel ratios above this add bytes that nobody sees in a background video. */
-export const MAX_DPR = 2;
-/** A stall only counts as a missing buffer when less than this is buffered ahead; seeks stall briefly too. */
-const STALL_BUFFER_SECONDS = 0.5;
 /** How often a playing video is checked for a frozen playhead. */
 const FROZEN_CHECK_MS = 1000;
-/** Largest gap between the playhead and the start of the buffer that a not-yet-played video skips. */
-const START_GAP_SECONDS = 0.5;
-/**
- * Share of the estimated bandwidth a rendition may use when a visitor is waiting for the first frame. At 0.4, a
- * 5-second segment arrives within 2 seconds. A loop keeps its first rendition, so this trades sharpness for a
- * quick start on slow connections.
- */
-const QUICK_START_HEADROOM = 0.4;
-/** Chromium reports at most 10 Mbit/s. An estimate at that ceiling only says "fast", so it sets no start limit. */
-const UNLIMITED_ESTIMATE = 10_000_000;
 /**
  * In Chromium, hls.js works around a browser bug by discarding everything buffered after a re-appended segment. Its
  * loop repair (re-fetching a lower-quality opening segment after an upgrade) re-appends exactly that way, so there
  * it would cost a second download of the whole loop. Chromium keeps the mixed-quality loop instead.
  */
 const isChromium = (): boolean => /Chrome\/\d+/.test(globalThis.navigator?.userAgent ?? '');
-/** A rendition is affordable when its bitrate fits in this share of the measured bandwidth (hls.js's own factor). */
-const UPGRADE_HEADROOM = 0.7;
-/** Delays before retrying after hls.js gives up on the network. */
-const NETWORK_RETRY_DELAYS_MS = [2000, 6000];
 const MAX_MEDIA_RECOVERIES = 2;
-
-export type EngineOptions = {
-  source: Source;
-  video: HTMLVideoElement;
-  /** Rendered size of the element in CSS pixels. */
-  box: () => { width: number; height: number };
-  bufferSeconds: number;
-  maxTier: number | null;
-  /** A visitor is waiting for the first frame: the element is on screen. */
-  isUrgent: () => boolean;
-  maxLoopMegabytes: number;
-  isLooping: boolean;
-  /** Download a separate audio track. Off, hls.js loads video only; the video is muted anyway. */
-  isAudioIncluded: boolean;
-  /** Skip hls.js and let the browser play HLS itself. */
-  isNativeForced: boolean;
-};
-
-export type EngineEvents = {
-  /** The first segment is buffered. */
-  onPreloaded: () => void;
-  /**
-   * Playback can't continue.
-   *
-   * @param canFallBackToNative - The failure is one the browser's own HLS player may not share
-   */
-  onFatal: (reason: string, canFallBackToNative: boolean) => void;
-  log: (...args: unknown[]) => void;
-};
-
-export type EngineStats = {
-  /** `hls.js`, or `native` when the browser plays HLS itself. */
-  engine: 'hls.js' | 'native';
-  /** Seconds buffered ahead of the playhead. */
-  bufferedAhead: number;
-  /** Media segments downloaded so far (hls.js only). */
-  segments: number;
-  /** Bytes of media segments downloaded so far (hls.js only). */
-  bytes: number;
-  /** Height of the rendition being loaded, and of the highest one allowed for the element's size. */
-  height: number | null;
-  capHeight: number | null;
-  /** True when the whole loop is in memory and the loader is off. */
-  isFullyBuffered: boolean;
-  /** True when the loop is small enough to be kept whole in memory. */
-  keepsLoop: boolean;
-  /** Bits per second the player assumed before its first segment, or null when it started blind. */
-  initialEstimate: number | null;
-};
-
-export type Engine = {
-  /** Starts loading up to the first segment. */
-  preload: () => void;
-  /** Switches between the preload buffer and the playback buffer. Playback itself is the caller's job. */
-  setPlaying: (isPlaying: boolean) => void;
-  /** Re-evaluates the best rendition after the element changed size. */
-  resize: () => void;
-  stats: () => EngineStats;
-  destroy: () => void;
-};
-
-/** Device pixel ratio to serve. */
-const servedDpr = (): number => Math.min(globalThis.devicePixelRatio || 1, MAX_DPR);
-
-/** True when the browser can play HLS without hls.js (Safari, and Chrome on some platforms). */
-export const canPlayNativeHls = (video: HTMLVideoElement): boolean => video.canPlayType('application/vnd.apple.mpegurl') !== '';
 
 /**
  * Loads hls.js on first use, so pages pay for it only when a video comes near.
@@ -291,9 +216,9 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     hls.startLoad(video.currentTime);
   };
 
-  const fail = (reason: string, canFallBackToNative: boolean): void => {
+  const fail = (reason: string): void => {
     if (isDestroyed) return;
-    events.onFatal(reason, canFallBackToNative);
+    events.onFatal(`hls.js: ${reason}`);
   };
 
   const onError = (_: unknown, data: ErrorData): void => {
@@ -317,7 +242,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
       retryTimer = setTimeout(() => hls.startLoad(video.currentTime || -1), retryDelay);
       return;
     }
-    fail(data.details, data.type !== HlsClass.ErrorTypes.NETWORK_ERROR);
+    fail(data.details);
   };
 
   hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
@@ -418,84 +343,3 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   };
 };
 
-/**
- * Asks Mux for the playlist and returns the lowest resolution limit that still fills the element. The browser's own
- * HLS player ignores the element's size, so this limit is the only way to keep it from loading oversized renditions.
- */
-const nativeMaxTier = async (options: EngineOptions): Promise<number | null> => {
-  if (options.source.kind !== 'mux') return null;
-  try {
-    const response = await fetch(streamUrl(options.source, options.maxTier));
-    const renditions = parsePlaylistRenditions(await response.text());
-    const first = renditions[0];
-    if (!response.ok || !first?.width) return options.maxTier;
-    const cap = renditions[pickCapIndex(renditions, requiredWidth(options.box(), first.width / first.height, servedDpr()), options.maxTier)];
-    return cap ? tierForSize(cap.width, cap.height) : options.maxTier;
-  } catch {
-    return options.maxTier;
-  }
-};
-
-/**
- * Plays through the browser's own HLS player, for browsers where hls.js can't run (iPhones before iOS 17.1). The
- * browser decides how much to buffer there. What stays under control: when the video loads, at which resolution, and
- * that it stops when the element is far away.
- */
-export const createNativeEngine = (options: EngineOptions, events: EngineEvents): Engine => {
-  const { video } = options;
-  let url: string | null = null;
-  let wantsSource = false;
-  let isDestroyed = false;
-
-  const onLoadedData = (): void => events.onPreloaded();
-  const onError = (): void => {
-    if (!isDestroyed) events.onFatal(`native: ${video.error?.message || `code ${video.error?.code ?? 'unknown'}`}`, false);
-  };
-  const setSourceIfReady = (): void => {
-    if (!wantsSource || url === null || isDestroyed || video.src) return;
-    video.src = url;
-  };
-
-  video.preload = 'metadata';
-  video.addEventListener('loadeddata', onLoadedData);
-  video.addEventListener('error', onError);
-  void nativeMaxTier(options).then((tier) => {
-    url = streamUrl(options.source, tier);
-    setSourceIfReady();
-  });
-
-  return {
-    preload: () => {
-      wantsSource = true;
-      setSourceIfReady();
-      // The browser decides what, if anything, it preloads; don't keep other players waiting on it. Deferred: the
-      // preload queue can call preload() before the caller holds the function that gives the slot back.
-      queueMicrotask(events.onPreloaded);
-    },
-    setPlaying: (isPlaying) => {
-      if (!isPlaying) return;
-      wantsSource = true;
-      setSourceIfReady();
-    },
-    resize: () => {},
-    stats: () => ({
-      engine: 'native',
-      bufferedAhead: bufferedAhead(video.buffered, video.currentTime),
-      segments: 0,
-      bytes: 0,
-      height: video.videoHeight || null,
-      capHeight: null,
-      isFullyBuffered: false,
-      keepsLoop: false,
-      initialEstimate: null,
-    }),
-    destroy: () => {
-      isDestroyed = true;
-      video.removeEventListener('loadeddata', onLoadedData);
-      video.removeEventListener('error', onError);
-      // Emptying the source is what makes the browser drop its connection and buffer.
-      video.removeAttribute('src');
-      video.load();
-    },
-  };
-};

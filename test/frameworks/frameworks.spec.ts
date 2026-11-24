@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 // @ts-expect-error: a plain ES module shared with the Node scripts of the suite.
 import { APPS, selectedApps } from './apps.mjs';
+import { useEngineUnderTest } from '../e2e/helpers';
+
+// With ENGINE=micro, every element in every app uses that engine.
+test.beforeEach(({ page }) => useEngineUnderTest(page));
 
 type Reading = { state: string; time: number; isVideoPaused: boolean | null; hasPausedAttribute: boolean; readyState?: number; buffered?: string; stats?: unknown } | null;
 

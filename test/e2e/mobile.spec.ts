@@ -14,7 +14,7 @@ test("counts a phone's pixel density only up to 2×", async ({ page }) => {
   const id = await addVideo(page, { src: FIXTURES.loop30 }, { style: `width: ${boxWidth}px; aspect-ratio: 16 / 9;` });
   await waitForState(page, id, 'playing');
   const { stats } = await snapshot(page, id);
-  test.skip(stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+  test.skip(stats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
   const dpr = await page.evaluate(() => devicePixelRatio);
   expect(boxWidth * dpr * 0.85).toBeGreaterThan(960);
   expect(stats!.capHeight).toBe(540);
@@ -66,7 +66,7 @@ test('rotating the phone keeps the video playing and allows the rendition the wi
   const id = await addVideo(page, { src: FIXTURES.loop30 }, { style: 'width: 100vw; aspect-ratio: 16 / 9;' });
   await waitForState(page, id, 'playing');
   const portrait = await snapshot(page, id);
-  test.skip(portrait.stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+  test.skip(portrait.stats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
   expect(portrait.stats!.capHeight).toBe(540);
 
   const { width, height } = page.viewportSize()!;

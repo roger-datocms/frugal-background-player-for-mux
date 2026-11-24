@@ -31,10 +31,10 @@ test('treats paused="false" as not paused, as frameworks write it', async ({ pag
   expect(await page.evaluate((id) => document.getElementById(id)!.shadowRoot!.querySelector('video')!.loop, id)).toBe(true);
 });
 
-test('with reduced-motion="poster", shows only the poster when the visitor prefers reduced motion, and reacts when that changes', async ({ page }) => {
+test('with respect-reduced-motion, shows only the poster when the visitor prefers reduced motion, and reacts when that changes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const requests = trackRequests(page);
-  const still = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster, priority: true, 'reduced-motion': 'poster' });
+  const still = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster, priority: true, 'respect-reduced-motion': true });
   const moving = await addVideo(page, { src: FIXTURES.loop10Cmaf }, { top: 380 });
   await waitForState(page, still, 'static');
   await waitForState(page, moving, 'playing');
@@ -81,9 +81,29 @@ test('reports blocked autoplay, and starts on the next tap', async ({ page }) =>
   await waitForState(page, id, 'paused');
   await page.evaluate((id) => document.getElementById(id)!.removeAttribute('paused'), id);
   await waitForState(page, id, 'blocked');
+  const playButton = page.locator(`#${id}`).getByRole('button', { name: 'Play video' });
+  await expect(playButton).toBeVisible();
   await page.mouse.click(1000, 600);
   await waitForState(page, id, 'playing');
+  await expect(playButton).toBeHidden();
   expect(errors).toEqual([]);
+});
+
+test('shows a play button while autoplay is blocked, and starts on it', async ({ page }) => {
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    let isAllowed = false;
+    document.addEventListener('pointerdown', () => { isAllowed = true; }, true);
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      return isAllowed ? play.call(this) : Promise.reject(new DOMException('blocked by test', 'NotAllowedError'));
+    };
+  });
+  const id = await addVideo(page, { src: FIXTURES.loop30, poster: FIXTURES.poster });
+  const playButton = page.locator(`#${id}`).getByRole('button', { name: 'Play video' });
+  await waitForState(page, id, 'blocked');
+  await playButton.click();
+  await waitForState(page, id, 'playing');
+  await expect(playButton).toBeHidden();
 });
 
 test('switches source when src changes, and unloads when it is removed', async ({ page }) => {

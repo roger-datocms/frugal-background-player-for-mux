@@ -1,15 +1,15 @@
 import { requestPreloadSlot } from './coordinator.js';
 import {
-  canPlayNativeHls,
-  createHlsEngine,
-  createNativeEngine,
-  loadHls,
+  createEngine,
+  chooseEngine,
+  fallbackPlan,
   MAX_DPR,
   type Engine,
   type EngineEvents,
+  type EngineName,
   type EngineOptions,
   type EngineStats,
-} from './engine.js';
+} from './engines/index.js';
 import { posterUrl } from './mux.js';
 import { readOptions, SOURCE_ATTRIBUTES, type Options } from './options.js';
 import { STYLES } from './styles.js';
@@ -21,9 +21,10 @@ import { STYLES } from './styles.js';
  * - `loading`: a player exists and is fetching its first frame, or is about to play
  * - `paused`: the first frame is ready; waiting to be visible, or paused by the page
  * - `playing`
- * - `blocked`: the browser refused autoplay (for example iOS Low Power Mode); a tap anywhere retries
+ * - `blocked`: the browser refused autoplay (for example iOS Low Power Mode); a play button shows, and a tap anywhere
+ *   retries
  * - `ended`: a video with `no-loop` reached its end
- * - `error`: playback failed; see the `error` event
+ * - `error`: every engine failed, the browser's own players included; see the `error` event
  */
 export type PlayerState = 'idle' | 'static' | 'loading' | 'paused' | 'playing' | 'blocked' | 'ended' | 'error';
 
@@ -40,7 +41,12 @@ const ALL_STATES: readonly PlayerState[] = ['idle', 'static', 'loading', 'paused
 /** Attributes that rebuild the viewport observers. */
 const OBSERVER_ATTRIBUTES = ['mount-margin', 'unload-margin', 'play-threshold'];
 /** Attributes baked into a running player; changing one restarts it. */
-const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio'];
+const ENGINE_ATTRIBUTES = ['buffer', 'max-loop-memory', 'no-loop', 'preload', 'include-audio', 'engine'];
+/**
+ * Test hook, set by test suites before the page loads: `globalThis.BACKGROUND_PLAYER_TEST = { engine }` makes that
+ * engine the default for elements without an `engine` attribute, so every suite can run against every engine.
+ */
+const testEngine = (): EngineName | undefined => (globalThis as { BACKGROUND_PLAYER_TEST?: { engine?: EngineName } }).BACKGROUND_PLAYER_TEST?.engine;
 /** Visibility is re-evaluated at each of these shares, so any `play-threshold` is noticed within 5%. */
 const VISIBILITY_STEPS = Array.from({ length: 21 }, (_, index) => index / 20);
 /** After a failure, the element tries again by itself after these delays, then waits for the page or the visitor. */
@@ -59,6 +65,8 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   const shadow = host.attachShadow({ mode: 'open' });
   const sizer = document.createElement('div');
   const poster = document.createElement('img');
+  const errorBox = document.createElement('div');
+  const playButton = document.createElement('button');
 
   let options: Options = readOptions(() => null);
   let isConnected = false;
@@ -83,9 +91,11 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   let isBlocked = false;
   let wantedPlay = false;
 
-  // Failure handling.
+  // Failure handling. A failed engine hands over to the next one in `plan`: the browser's own players.
+  let plan: EngineName[] = [];
+  let planStep = 0;
+  let failureReasons: string[] = [];
   let hasFailed = false;
-  let isNativeForced = false;
   let failures = 0;
   let failureRetryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -128,12 +138,27 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     poster.addEventListener('error', () => {
       poster.hidden = true;
     });
-    shadow.append(document.createElement('slot'), sizer, poster);
+    errorBox.setAttribute('part', 'error');
+    errorBox.setAttribute('role', 'status');
+    errorBox.hidden = true;
+    playButton.type = 'button';
+    playButton.setAttribute('part', 'play');
+    playButton.setAttribute('aria-label', 'Play video');
+    playButton.hidden = true;
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    const triangle = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    triangle.setAttribute('d', 'M8 5.5v13l10.5-6.5z');
+    icon.append(triangle);
+    playButton.append(icon);
+    // Taps anywhere already retry (retryAfterGesture); the button shows visitors there is a video to start.
+    shadow.append(document.createElement('slot'), sizer, poster, errorBox, playButton);
   };
 
   /** True unless the visitor asked for less motion or less data and the page didn't overrule it. */
   const isMotionAllowed = (): boolean =>
-    (options.reducedMotion === 'play' || !reducedMotionQuery?.matches) && (options.saveData === 'play' || !connection?.saveData);
+    !(options.shouldRespectReducedMotion && reducedMotionQuery?.matches) && !(options.shouldRespectSaveData && connection?.saveData);
 
   /** Reserves the element's height from its aspect ratio, but only when the page's CSS gives it none. */
   const updateSizer = (): void => {
@@ -186,6 +211,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     } catch {
       // Browsers with the older `--state` syntax reject plain names; the property and event still work.
     }
+    playButton.hidden = next !== 'blocked';
     log(`${previous} → ${next}`);
     host.dispatchEvent(new CustomEvent('statechange', { detail: { state: next, previous } }));
   };
@@ -290,16 +316,52 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     wantedPlay = false;
   };
 
-  /** Forgets an earlier failure, so the next update() may mount again. */
-  const clearFailure = (): void => {
+  /** Starts again from the element's own engine, with no failure on record. */
+  const resetEngines = (): void => {
     clearTimeout(failureRetryTimer);
     hasFailed = false;
+    plan = [];
+    planStep = 0;
+    failureReasons = [];
+    errorBox.hidden = true;
+  };
+
+  /** After every engine failed: forgets it, so the next update() starts again from the element's own engine. */
+  const clearFailure = (): void => {
+    if (hasFailed) resetEngines();
+  };
+
+  /** With `debug`: shows what happened on the element and fires `debug`, for the page's own error reporting. */
+  const report = (type: 'fallback' | 'failure', reason: string, engineName: EngineName, nextEngine: EngineName | null): void => {
+    log(type === 'fallback' ? `${engineName} failed, falling back to ${nextEngine}:` : 'every engine failed:', reason);
+    if (!options.isDebug) return;
+    host.dispatchEvent(new CustomEvent('debug', { detail: { type, reason, engine: engineName, nextEngine } }));
+  };
+
+  /** One engine failed: the next in the plan takes over, or the element shows its poster and the error. */
+  const handleEngineFailure = (reason: string): void => {
+    const engineName = plan[planStep]!;
+    failureReasons.push(reason);
+    const nextEngine = plan[planStep + 1] ?? null;
+    report(nextEngine ? 'fallback' : 'failure', reason, engineName, nextEngine);
+    unmount();
+    if (nextEngine) {
+      planStep += 1;
+      // A fallback plays, so visitors see the video; with `debug`, testers also see why.
+      errorBox.textContent = `Background video: ${reason}. Playing with ${nextEngine} instead.`;
+      errorBox.hidden = !options.isDebug || options.isErrorMessageHidden;
+      update();
+      return;
+    }
+    fail(failureReasons.join('; '));
   };
 
   const fail = (reason: string): void => {
-    log('failed:', reason);
-    unmount();
     hasFailed = true;
+    // Only the poster shows: say so on the element, so nobody mistakes it for a still image. Pages can restyle it
+    // with ::part(error), or turn it off with `hide-error-message`.
+    errorBox.textContent = `Background video error: ${reason}`;
+    errorBox.hidden = options.isErrorMessageHidden;
     host.dispatchEvent(new CustomEvent('error', { detail: { reason } }));
     const retryDelay = FAILURE_RETRY_DELAYS_MS[failures];
     failures += 1;
@@ -319,7 +381,10 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     const element = createVideo();
     video = element;
     shadow.append(element);
-    log('mounting', isNativeForced ? '(native HLS)' : '');
+    // The element's own engine is chosen before anything plays. If it fails, only the browser's own players follow.
+    if (plan.length === 0) plan = fallbackPlan(chooseEngine(options.engine ?? testEngine() ?? null, element), element, source);
+    const name = plan[planStep]!;
+    log('mounting with the', name, 'engine');
 
     const engineOptions: EngineOptions = {
       source,
@@ -331,7 +396,6 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       maxLoopMegabytes: options.maxLoopMegabytes,
       isLooping: options.isLooping,
       isAudioIncluded: options.isAudioIncluded,
-      isNativeForced,
     };
     const events: EngineEvents = {
       log,
@@ -340,32 +404,24 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
         releasePreloadSlot?.();
         releasePreloadSlot = null;
       },
-      onFatal: (reason, canFallBackToNative) => {
-        if (token !== mountToken) return;
-        if (canFallBackToNative && !isNativeForced && canPlayNativeHls(element)) {
-          log('hls.js failed, falling back to native HLS:', reason);
-          isNativeForced = true;
-          unmount();
-          update();
-          return;
-        }
-        fail(reason);
+      onFatal: (reason) => {
+        if (token === mountToken) handleEngineFailure(reason);
       },
     };
 
-    const HlsClass = isNativeForced ? null : await loadHls();
-    if (token !== mountToken) return;
-    let created: Engine | null = null;
-    if (HlsClass?.isSupported()) created = createHlsEngine(HlsClass, engineOptions, events);
-    else if (canPlayNativeHls(element)) created = createNativeEngine(engineOptions, events);
-    if (!created) {
-      fail(
-        HlsClass === null && !isNativeForced
-          ? 'hls.js could not be loaded, and this browser cannot play HLS natively.'
-          : 'This browser can play HLS neither through Media Source Extensions nor natively.',
-      );
+    // An engine's code loads on first use, and that can fail (offline, or a deploy that renamed the chunk).
+    const result = await createEngine(name, engineOptions, events).catch((error: unknown) => ({
+      reason: `its code could not be loaded (${error instanceof Error ? error.message : String(error)})`,
+    }));
+    if (token !== mountToken) {
+      if ('engine' in result) result.engine.destroy();
       return;
     }
+    if (!('engine' in result)) {
+      handleEngineFailure(`${name} can't play here: ${result.reason}`);
+      return;
+    }
+    const created = result.engine;
     engine = created;
     if (options.preload === 'segment') {
       // Off-screen players take turns preloading. A visible one skips the queue in update().
@@ -386,6 +442,9 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     return scroller !== null && (scroller.scrollHeight > scroller.clientHeight + 1 || scroller.scrollWidth > scroller.clientWidth + 1);
   };
 
+  /** False under `display: none`, where a player would download a segment nobody sees. */
+  const isRendered = (): boolean => host.getClientRects().length > 0;
+
   /** Brings the player in line with the current facts. Safe to call at any time. */
   const update = (): void => {
     if (!isConnected) return;
@@ -396,7 +455,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (video && (!canMount || !isKept)) {
       log('unmounting');
       unmount();
-    } else if (!video && canMount && isKept && (isNearby || (options.isPriority && !hasObserved))) {
+    } else if (!video && canMount && isKept && (isNearby || (options.isPriority && !hasObserved && isRendered()))) {
       void mount();
     }
 
@@ -505,7 +564,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   /** A page restored from the back/forward cache can hold a dead media pipeline: start the player afresh. */
   const onPageShow = (event: PageTransitionEvent): void => {
     if (!event.persisted) return;
-    clearFailure();
+    resetEngines();
     unmount();
     update();
   };
@@ -517,14 +576,15 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (!isConnected) return;
     options = readOptions((name) => host.getAttribute(name));
     const has = (names: readonly string[]): boolean => names.some((name) => changed.has(name));
-    if (has(SOURCE_ATTRIBUTES)) {
-      clearFailure();
+    if (has(SOURCE_ATTRIBUTES) || has(ENGINE_ATTRIBUTES)) {
+      resetEngines();
       failures = 0;
-      isNativeForced = false;
       detectedRatio = null;
     }
     if (has(SOURCE_ATTRIBUTES) || has(ENGINE_ATTRIBUTES)) unmount();
     if (has(OBSERVER_ATTRIBUTES)) observe();
+    if (options.isErrorMessageHidden) errorBox.hidden = true;
+    else if (hasFailed) errorBox.hidden = false;
     updatePoster();
     updateSizer();
     update();
@@ -538,8 +598,8 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       isConnected = true;
       options = readOptions((name) => host.getAttribute(name));
       // Attributes may have changed while detached, so start from a clean slate.
+      resetEngines();
       failures = 0;
-      isNativeForced = false;
       detectedRatio = null;
       hasObserved = false;
       isNear = false;
@@ -569,7 +629,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       globalThis.removeEventListener('pageshow', onPageShow);
       reducedMotionQuery?.removeEventListener('change', update);
       connection?.removeEventListener('change', update);
-      clearFailure();
+      resetEngines();
       syncState();
     },
     attributeChanged: (name) => {

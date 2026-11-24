@@ -7,6 +7,7 @@
 //   node test/browsers/run.mjs --browser firefox [--headed] Firefox on macOS (headless unless --headed)
 //   node test/browsers/run.mjs --android                    Chrome on a running Android emulator or device
 //   node test/browsers/run.mjs --android --browser firefox  Firefox on a running Android emulator or device
+//   add --engine micro                                      to check the micro engine instead of the default one
 //
 // One-time setup for Safari: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow
 // remote automation. --ios also needs Xcode with an iOS Simulator runtime. Keep the Safari window visible while it
@@ -26,6 +27,7 @@ const browser = args.includes('--browser') ? args[args.indexOf('--browser') + 1]
 if (!['safari', 'firefox', 'chrome'].includes(browser)) throw new Error(`Unknown browser "${browser}": use safari, firefox or chrome.`);
 if (browser === 'chrome' && !isAndroid) throw new Error('Chrome on the desktop is covered by the Playwright tests; use --android.');
 if (browser === 'safari' && isAndroid) throw new Error('Use --browser chrome or --browser firefox with --android.');
+const ENGINE = args.includes('--engine') ? args[args.indexOf('--engine') + 1] : null;
 const PORT = 4173;
 // Below 5060: fetch refuses that port and a few above it.
 const DRIVER_PORT = 4723 + Math.floor(Math.random() * 300);
@@ -140,15 +142,17 @@ try {
       `const element = document.createElement('background-player');
        element.id = 'video-' + (document.querySelectorAll('background-player').length + 1);
        for (const [name, value] of Object.entries(arguments[0])) element.setAttribute(name, value);
+       if (arguments[2]) element.setAttribute('engine', arguments[2]);
        element.setAttribute('style', 'position: absolute; left: 0; top: ' + arguments[1] + 'px; width: 100%; aspect-ratio: 16 / 9;');
        document.body.style.minHeight = (arguments[1] + 5000) + 'px';
        document.body.append(element);
        return element.id;`,
-      [attributes, top],
+      [attributes, top, ENGINE],
     );
 
   await call('POST', `${base}/url`, { url: `http://localhost:${PORT}/test/pages/blank.html` });
   await wait(1500);
+  if (ENGINE) await run('globalThis.BACKGROUND_PLAYER_TEST = { engine: arguments[0] };', [ENGINE]);
   const viewport = await run('return { height: innerHeight, isHidden: document.hidden, mediaSource: "MediaSource" in window ? "MediaSource" : "ManagedMediaSource" in window ? "ManagedMediaSource" : "none" };');
   console.log(`Viewport ${viewport.height} px high, ${viewport.mediaSource}${viewport.isHidden ? ', WINDOW HIDDEN: playback checks may fail' : ''}\n`);
 
@@ -156,9 +160,11 @@ try {
   const top = Math.round(viewport.height * 2.5);
   const below = await add({ src: FIXTURE, buffer: '5' }, top);
   const preloaded = await until(below, (now) => now.stats?.engine === 'native' || (now.state === 'paused' && now.stats?.bufferedAhead > 4));
-  // Browsers without usable Media Source Extensions (iPhones before iOS 17.1) play through the native fallback.
+  // Without ENGINE, browsers without usable Media Source Extensions (iPhones before iOS 17.1) play natively.
   const isNative = preloaded.stats?.engine === 'native';
   console.log(`Engine: ${preloaded.stats?.engine}\n`);
+  // Firefox's WebDriver runs scripts in a sandbox, so the test hook may not reach the page; the attribute does.
+  if (ENGINE) check(`plays with the ${ENGINE} engine`, preloaded.stats?.engine === ENGINE, `engine ${preloaded.stats?.engine}`);
   if (isNative) skip('preloads one segment while off-screen and paused', NATIVE_REASON);
   else check('preloads one segment while off-screen and paused', preloaded.state === 'paused' && preloaded.stats?.bufferedAhead > 4 && preloaded.stats?.bufferedAhead < 6 && preloaded.time < 0.2, `state ${preloaded.state}, ${preloaded.stats?.bufferedAhead?.toFixed(1)} s buffered`);
   await run('scrollTo(0, arguments[0])', [top - 40]);

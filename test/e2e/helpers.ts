@@ -19,6 +19,12 @@ export const VIEWPORT_HEIGHT = 720;
 
 type Attributes = Record<string, string | number | true>;
 
+/** With `ENGINE=micro` (or `hls.js`, `native`) in the environment, makes every element on the page use that engine. */
+export const useEngineUnderTest = async (page: Page): Promise<void> => {
+  const engine = process.env.ENGINE;
+  if (engine) await page.addInitScript((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine } }), engine);
+};
+
 /** A media segment request, as seen by the browser. */
 export type SegmentRequest = { url: string; at: number; rendition: string; index: number };
 
@@ -30,6 +36,7 @@ export type SegmentRequest = { url: string; at: number; rendition: string; index
  *   so tests don't depend on what the browser reports about this machine.
  */
 export const openPage = async (page: Page, { bandwidth = 50_000_000 }: { bandwidth?: number | 'unknown' } = {}): Promise<void> => {
+  await useEngineUnderTest(page);
   await page.addInitScript((bandwidth) => {
     if (sessionStorage.getItem('background-player:test-seeded')) return;
     sessionStorage.setItem('background-player:test-seeded', '1');
@@ -62,6 +69,10 @@ export const addVideo = async (page: Scope, attributes: Attributes, { top = 0, s
       const events: string[] = [];
       element.addEventListener('statechange', (event) => events.push((event as CustomEvent).detail.state));
       element.addEventListener('error', (event) => events.push(`error: ${(event as unknown as CustomEvent).detail.reason}`));
+      element.addEventListener('debug', (event) => {
+        const { type, engine, nextEngine } = (event as CustomEvent).detail;
+        events.push(`debug: ${type} ${engine} → ${nextEngine}`);
+      });
       Object.assign(element, { recordedEvents: events });
       document.body.style.minHeight = `${Math.max(document.body.offsetHeight, top + 4000)}px`;
       document.body.append(element);
@@ -69,6 +80,13 @@ export const addVideo = async (page: Scope, attributes: Attributes, { top = 0, s
     },
     { attributes, top, style },
   );
+
+/** The error the element shows on itself, or null while it shows none. */
+export const shownError = (page: Scope, id: string): Promise<string | null> =>
+  page.evaluate((id) => {
+    const box = document.getElementById(id)!.shadowRoot!.querySelector<HTMLElement>('[part="error"]');
+    return box && !box.hidden ? box.textContent : null;
+  }, id);
 
 /** Collects media segment requests (not playlists) from now on. */
 export const trackSegments = (page: Page): SegmentRequest[] => {

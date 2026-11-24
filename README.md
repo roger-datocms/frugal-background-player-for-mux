@@ -30,8 +30,10 @@ At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run
 ## Install
 
 ```sh
-npm install github:datocms/unofficial-smart-background-player-for-mux
+npm install github:datocms/mux-smarter-background-video-player
 ```
+
+Install with npm. Other package managers aren't supported.
 
 ## With any Mux video
 
@@ -163,6 +165,8 @@ Each component renders one `<background-player>` tag. It passes `class`, `style`
     <div class="sizer">                  ← height from `aspect-ratio`, if your CSS sets none
     <img part="poster">
     <video part="video">                 ← added near the viewport; fades in over the poster
+    <div part="error">                   ← why the video can't play
+    <button part="play">                 ← shown while the browser blocks autoplay
 </background-player>
 ```
 
@@ -179,6 +183,8 @@ Each component renders one `<background-player>` tag. It passes `class`, `style`
 .hero-video::part(poster),
 .hero-video::part(video) { filter: brightness(0.8); }
 .hero-video:state(playing) { outline: 2px solid lime; }
+.hero-video::part(play) { background: rebeccapurple; }
+.hero-video::part(error) { font-size: 14px; } /* the message when the video can't play */
 ```
 
 In Svelte, style a component's class with `:global(.hero-video)`.
@@ -199,8 +205,9 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `paused` | Boolean | Default: off. The element plays on screen and pauses off screen by itself<br>`true`: holds the current frame, even on screen<br>For your own pause button. `play()` and `pause()` toggle it |
 | `no-loop` | Boolean | Default: off, loops<br>`true`: stops on the last frame |
 | `include-audio` | Boolean | Default: off, skips the separate audio track<br>`true`: downloads it on Basic and Premium videos<br>Plus videos (DatoCMS) carry audio in the video segments either way |
-| `reduced-motion` | String | Default: plays for every visitor<br>`'poster'`: poster only, no video, for visitors who prefer reduced motion |
-| `save-data` | String | Default: plays for every visitor<br>`'poster'`: poster only, no video, for visitors who asked to save data |
+| `respect-reduced-motion` | Boolean | Default: off, plays for every visitor<br>`true`: poster only, no video, for visitors who prefer reduced motion |
+| `respect-save-data` | Boolean | Default: off, plays for every visitor<br>`true`: poster only, no video, for visitors who asked to save data |
+| `hide-error-message` | Boolean | Default: off. When every fallback failed, the poster shows why<br>`true`: no message on the element. The `error` event still fires |
 | `max-resolution` | String | Default: `'1080p'`<br>`'270p'`, `'360p'`, `'480p'`, `'540p'`, `'720p'`, `'1440p'`, `'2160p'`<br>Above 1080p, DatoCMS bills seconds 3× |
 | `preload` | String | Default: preloads the first segment near the viewport<br>`'none'`: fetches only the playlist until visible |
 | `buffer` | Number (seconds) | Default: `10`<br>`1` or more, e.g. `15`<br>How far ahead to buffer while playing |
@@ -209,9 +216,10 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `play-threshold` | Number | Default: `0.5`<br>`0.01` to `1`, e.g. `0.75`<br>Share of the element on screen needed to play |
 | `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
 | `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
-| `debug` | Boolean | Default: off<br>`true`: logs to `console.debug` |
+| `debug` | Boolean | Default: off<br>`true`: changes nothing, adds information: logs to `console.debug`, shows every fallback on the element, and fires `debug` events |
+| `engine` | String | Default: hls.js<br>`'micro'`: **experimental** built-in engine, 7 kB instead of hls.js's 185 kB<br>Without Media Source Extensions (iPhones before iOS 17.1), either becomes the browser's own HLS player |
 
-`reduced-motion` and `save-data` default to playing for everyone. Set them to `poster` for better accessibility.
+The video plays for every visitor by default. Set `respect-reduced-motion` and `respect-save-data` for better accessibility.
 
 ## Properties, methods and events
 
@@ -223,24 +231,27 @@ React's ref is the element. Vue exposes it as `element` on a template ref; Svelt
 | `video` | The inner `<video>`, or `null` |
 | `play()`, `pause()` | Remove or set `paused` |
 | `statechange` event | `detail` is `{ state, previous }` |
-| `error` event | `detail.reason` says what failed |
+| `error` event | Every fallback failed too. `detail.reason` says why |
+| `debug` event | With `debug` only. `detail` is `{ type, reason, engine, nextEngine }`. `type` is `fallback` or `failure`. Send it to your error reporter |
 
-Callbacks: `onStateChange` and `onError` in React, `@state-change` and `@error` in Vue, `onstatechange` and `onerror` in Svelte. The state callback also fires on mount, with `previous: null`. In Astro, add a listener in a `<script>`.
+Callbacks: `onStateChange`, `onError` and `onDebug` in React, `@state-change`, `@error` and `@debug` in Vue, `onstatechange`, `onerror` and `ondebug` in Svelte. The state callback also fires on mount, with `previous: null`. In Astro, add a listener in a `<script>`.
 
 - `idle`: no player yet, or no source.
-- `static`: the visitor prefers less motion or data, and you set `poster` for it.
+- `static`: the visitor prefers less motion or data, and you chose to respect it.
 - `loading`: fetching the first frame.
 - `paused`: ready, off screen, or paused by the page.
 - `playing`
-- `blocked`: the browser refused autoplay, as iOS Low Power Mode does. The next tap starts it.
+- `blocked`: the browser refused autoplay, as iOS Low Power Mode does. A play button shows; any tap starts the video.
 - `ended`: a `no-loop` video finished.
-- `error`: playback failed. The poster stays. The element retries after 5 s and 30 s, on reconnect, and on scrolling back.
+- `error`: every engine failed. The poster stays, with the reason on it. The element retries after 5 s and 30 s, on reconnect, and on scrolling back.
+
+When an engine fails, the element falls back to the browser's own players: native HLS where the browser has it, then Mux's MP4 file for the size (`high.mp4`, `medium.mp4` or `low.mp4`; DatoCMS always creates them). The video restarts from the beginning, and its quality stays fixed.
 
 ## Limits
 
 - **Public playback IDs only:** no signed playback or DRM.
 - **No sound, controls, captions or live streams.** Use Mux Player for those.
-- **Content Security Policy:** allow `worker-src blob:`, `media-src blob:`, and `connect-src` and `img-src` for `*.mux.com`.
+- **Content Security Policy:** allow `worker-src blob:`, `media-src blob: https://*.mux.com`, and `connect-src` and `img-src` for `https://*.mux.com`.
 - **iPhones before iOS 17.1** use native HLS, so Safari decides the buffer. Lazy loading, the quality cap and pausing still work.
 - **Memory:** players stay loaded. On pages with dozens of videos, set `unload-margin`.
 
@@ -263,7 +274,7 @@ Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/
 |---|---|---|
 | Comes as | Custom element, React | Custom element, React, Vue, Svelte, Astro |
 | Mux quality levels | Basic, Premium | Basic, Plus, Premium |
-| Script, gzipped | ~4 kB, no dependencies | ~8 kB, plus hls.js (~185 kB) near the first video |
+| Script, gzipped | ~4 kB, no dependencies | ~6 kB, plus hls.js (~185 kB) near the first video. ~14 kB in all with `engine="micro"` |
 | Starts loading | At page load, on screen or not | Within two viewports, or at once with `priority` |
 | Plays | Autoplay: Chromium pauses it off screen, Firefox and WebKit don't | Only while half on screen, in a visible tab |
 | Buffers ahead | 15 s. Where it plays off screen, the whole loop | 10 s while playing; little while paused |

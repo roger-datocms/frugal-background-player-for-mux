@@ -11,7 +11,7 @@ test('downloads a loop once: no requests after the first pass', async ({ page })
   const id = await addVideo(page, { src: FIXTURES.loop30, buffer: 5 });
   await waitForState(page, id, 'playing');
   const first = await snapshot(page, id);
-  test.skip(first.stats?.engine !== 'hls.js', 'the browser controls buffering in native HLS');
+  test.skip(first.stats?.engine === 'native', 'the browser controls buffering in native HLS');
 
   // Let the first pass finish: the playhead wraps around to the start.
   await waitForTime(page, id, 26, 45_000);
@@ -35,7 +35,7 @@ test('plays fragmented MP4 (CMAF) streams, and stops the loader once a short loo
   await waitForState(page, id, 'playing');
   await waitForTime(page, id, 2);
   const playing = await snapshot(page, id);
-  test.skip(playing.stats?.engine !== 'hls.js', 'the browser controls buffering in native HLS');
+  test.skip(playing.stats?.engine === 'native', 'the browser controls buffering in native HLS');
   await expect.poll(async () => (await snapshot(page, id)).stats?.isFullyBuffered).toBe(true);
   const count = segments.length;
   expect(count).toBe(2);
@@ -51,7 +51,7 @@ test('does not keep a loop whole when it exceeds the memory budget', async ({ pa
   await waitForState(page, id, 'playing');
   await waitForTime(page, id, 3);
   const { stats } = await snapshot(page, id);
-  test.skip(stats?.engine !== 'hls.js', 'the browser controls buffering in native HLS');
+  test.skip(stats?.engine === 'native', 'the browser controls buffering in native HLS');
   await expect.poll(async () => (await snapshot(page, id)).stats?.segments).toBe(6);
   expect((await snapshot(page, id)).stats).toMatchObject({ keepsLoop: false, isFullyBuffered: false });
 });
@@ -65,7 +65,7 @@ test('loops a video shorter than one segment', async ({ page }) => {
   const after = await snapshot(page, id);
   expect(after.state).toBe('playing');
   expect(after.duration).toBeCloseTo(3, 0);
-  if (after.stats?.engine === 'hls.js') expect(segments.length).toBe(1);
+  if (after.stats && after.stats.engine !== 'native') expect(segments.length).toBe(1);
 });
 
 test('no-loop plays once and stays on the last frame', async ({ page }) => {

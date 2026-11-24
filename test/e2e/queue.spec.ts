@@ -15,7 +15,7 @@ test('off-screen players preload one at a time, nearest first; a visible player 
   const nearer = await addVideo(page, { src: slow(FIXTURES.loop30) }, { top: VIEWPORT_HEIGHT * 1.5, style: 'width: 200px; height: 112px;' });
   for (const id of [first, nearer, farther]) await waitForState(page, id, 'paused', 40_000);
   const engine = (await snapshot(page, nearer)).stats?.engine;
-  test.skip(engine !== 'hls.js', 'native HLS preloads nothing');
+  test.skip(engine === 'native', 'native HLS preloads nothing');
 
   // Whichever asked first took the free slot. The other two waited, and went nearest first. Nobody overlapped.
   const distance: Record<string, number> = { 'loop30/': 1.5, 'loop10-cmaf/': 2, 'portrait10/': 2.4 };

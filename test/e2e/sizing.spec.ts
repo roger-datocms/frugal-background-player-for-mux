@@ -18,7 +18,7 @@ for (const boxWidth of [240, 520, 1000]) {
     const id = await addVideo(page, { src: FIXTURES.loop30 }, { style: `width: ${boxWidth}px; aspect-ratio: 16 / 9;` });
     await waitForState(page, id, 'playing');
     const { stats } = await snapshot(page, id);
-    test.skip(stats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+    test.skip(stats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
     const dpr = await page.evaluate(() => devicePixelRatio);
     expect(stats!.capHeight).toBe(expectedCap(boxWidth, dpr, LOOP30_LADDER));
     expect(stats!.height).toBeLessThanOrEqual(stats!.capHeight!);
@@ -30,7 +30,7 @@ test('max-resolution limits the rendition, and 2160p lifts the default limit', a
   const limited = await addVideo(page, { src: FIXTURES.loop30, 'max-resolution': '540p' }, { style });
   await waitForState(page, limited, 'playing');
   const limitedStats = (await snapshot(page, limited)).stats;
-  test.skip(limitedStats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+  test.skip(limitedStats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
   expect(limitedStats!.capHeight).toBe(540);
 
   const unlimited = await addVideo(page, { src: FIXTURES.loop30, 'max-resolution': '2160p' }, { style, top: 700 });
@@ -41,7 +41,7 @@ test('raises the allowed rendition when the element grows', async ({ page }) => 
   const id = await addVideo(page, { src: FIXTURES.loop30 }, { style: 'width: 200px; height: 112px;' });
   await waitForState(page, id, 'playing');
   const before = (await snapshot(page, id)).stats;
-  test.skip(before?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+  test.skip(before?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
   expect(before!.capHeight).toBe(270);
   await page.evaluate((id) => {
     document.getElementById(id)!.style.width = '1200px';
@@ -55,7 +55,7 @@ test('sizes a portrait video by the side that must cover the box', async ({ page
   const wide = await addVideo(page, { src: FIXTURES.portrait10 }, { style: 'width: 600px; height: 340px;' });
   await waitForState(page, wide, 'playing');
   const wideStats = (await snapshot(page, wide)).stats;
-  test.skip(wideStats?.engine !== 'hls.js', 'rendition choice belongs to the browser in native HLS');
+  test.skip(wideStats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
   expect(wideStats!.capHeight).toBe(1280);
   // The same video in a 150×267 box needs 150 px (300 px at 2×): the small rendition is enough.
   const small = await addVideo(page, { src: FIXTURES.portrait10 }, { style: 'width: 150px; height: 267px;', top: 400 });

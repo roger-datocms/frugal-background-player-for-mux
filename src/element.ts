@@ -1,5 +1,5 @@
 import { createController, type Controller, type PlayerState } from './controller.js';
-import type { EngineStats } from './engine.js';
+import type { EngineStats } from './engines/types.js';
 import { OBSERVED_ATTRIBUTES } from './options.js';
 
 export const DEFAULT_TAG_NAME = 'background-player';

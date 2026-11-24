@@ -30,11 +30,17 @@ export type BackgroundPlayerProps = {
   paused?: boolean;
   noLoop?: boolean;
   includeAudio?: boolean;
-  reducedMotion?: 'poster' | 'play';
-  saveData?: 'poster' | 'play';
+  /** Poster only, for visitors who prefer reduced motion. */
+  respectReducedMotion?: boolean;
+  /** Poster only, for visitors who asked to save data. */
+  respectSaveData?: boolean;
+  /** Show no message on the element when the video can't play. */
+  hideErrorMessage?: boolean;
   maxLoopMemory?: number;
   customDomain?: string;
   debug?: boolean;
+  /** Experimental: `'micro'` plays with the built-in micro engine instead of hls.js. */
+  engine?: 'micro' | 'hls.js' | 'native';
 };
 
 /** `detail` of the element's `statechange` event. Wrappers also report the state at mount, with `previous: null`. */
@@ -42,6 +48,16 @@ export type StateChangeDetail = { state: PlayerState; previous: PlayerState | nu
 
 /** `detail` of the element's `error` event. */
 export type ErrorDetail = { reason: string };
+/**
+ * Fired with `debug` on, for the page's own error reporting: `fallback` when an engine failed and the next one took
+ * over, `failure` when the last one failed too.
+ */
+export type DebugDetail = {
+  type: 'fallback' | 'failure';
+  reason: string;
+  engine: 'micro' | 'hls.js' | 'native' | 'mp4';
+  nextEngine: 'native' | 'mp4' | null;
+};
 
 /** Every prop, with its attribute. Kept in step with `OBSERVED_ATTRIBUTES` by a unit test. */
 export const PROP_ATTRIBUTES = {
@@ -62,11 +78,13 @@ export const PROP_ATTRIBUTES = {
   paused: 'paused',
   noLoop: 'no-loop',
   includeAudio: 'include-audio',
-  reducedMotion: 'reduced-motion',
-  saveData: 'save-data',
+  respectReducedMotion: 'respect-reduced-motion',
+  respectSaveData: 'respect-save-data',
+  hideErrorMessage: 'hide-error-message',
   maxLoopMemory: 'max-loop-memory',
   customDomain: 'custom-domain',
   debug: 'debug',
+  engine: 'engine',
 } as const satisfies Record<keyof BackgroundPlayerProps, string>;
 
 /**
