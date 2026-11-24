@@ -6,8 +6,9 @@ from Mux. Its goal is to make Mux deliver, and DatoCMS bill, as few seconds of v
 ## Before you change behaviour
 
 1. Read the decisions in `docs/adr/`. Several defaults look wrong until you read why.
-2. When you make a new decision, add an ADR there: `YYYY-MM-DD-slug.md`, with Context, Decision, Rejected options and
-   Consequences.
+2. Keep commit messages, PRs and comments short. When a decision is costly to undo, surprising without context and a
+   real trade-off, record it as an ADR in `docs/adr/`: `YYYY-MM-DD-slug.md`, with Context, Decision,
+   Rejected options and Consequences, under 500 words.
 
 ## Commands
 
