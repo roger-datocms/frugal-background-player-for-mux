@@ -30,7 +30,7 @@ At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run
 ## Install
 
 ```sh
-npm install github:datocms/unofficial-smart-background-player-for-mux
+npm install github:datocms/mux-smarter-background-video-player
 ```
 
 ## With any Mux video

@@ -31,8 +31,8 @@ test('engine="micro" plays without loading hls.js', async ({ page }) => {
 const BYTE_RANGE = '/byterange/index.m3u8';
 
 /** A VOD playlist with byte ranges: native HLS plays it, the micro engine refuses it. */
-const routeByteRangePlaylist = (page: Page): Promise<void> =>
-  page.route(`**${BYTE_RANGE}`, (route) =>
+const routeByteRangePlaylist = async (page: Page): Promise<void> => {
+  await page.route(`**${BYTE_RANGE}`, (route) =>
     route.fulfill({
       contentType: 'application/vnd.apple.mpegurl',
       body: ['#EXTM3U', '#EXT-X-VERSION:4', '#EXT-X-TARGETDURATION:5', '#EXT-X-PLAYLIST-TYPE:VOD']
@@ -41,6 +41,7 @@ const routeByteRangePlaylist = (page: Page): Promise<void> =>
         .join('\n'),
     }),
   );
+};
 const SIZES: Record<string, number> = { 'seg0.ts': 136300, 'seg1.ts': 145136, 'seg2.ts': 141564 };
 
 test('an engine that fails hands over only to the browser\'s own players, and debug says so', async ({ page }) => {
