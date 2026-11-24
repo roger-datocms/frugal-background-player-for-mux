@@ -6,16 +6,37 @@ export type { Engine, EngineEvents, EngineName, EngineOptions, EngineStats } fro
 export { canPlayNativeHls } from './native.js';
 export { MAX_DPR } from './policy.js';
 
-type CreateEngine = (options: EngineOptions, events: EngineEvents) => Engine;
+const PACKAGE_NAME = 'unofficial-smart-background-player-for-mux';
+
+export type CreateEngine = (options: EngineOptions, events: EngineEvents) => Engine;
+
+/** Engines a page adds with an import of its own (`…/micro`). They are part of the page's bundle, never loaded on demand. */
+const registered = new Map<EngineName, () => CreateEngine | string>();
+let hasWarnedAboutMicro = false;
 
 /**
- * Each engine resolves to its constructor, or to the reason it can't run in this browser. Engines load their code on
- * first use, so a page pays only for the one it uses.
+ * Adds an engine that the page imports itself.
+ *
+ * @param resolve - Returns the engine's constructor, or the reason it can't run in this browser
+ */
+export const registerEngine = (name: EngineName, resolve: () => CreateEngine | string): void => {
+  registered.set(name, resolve);
+};
+
+/**
+ * Each engine resolves to its constructor, or to the reason it can't run in this browser. hls.js and the MP4 player
+ * load their code on first use, so a page pays only for what it uses. The micro engine is small, so the page imports
+ * it (`…/micro`) and it comes with the page's own bundle.
  */
 const ENGINES: Record<EngineName, (options: EngineOptions) => Promise<CreateEngine | string>> = {
   micro: async () => {
-    const { createMicroEngine, isMicroSupported } = await import('./micro/index.js');
-    return isMicroSupported() ? createMicroEngine : 'this browser has no Media Source Extensions with H.264';
+    // The module that registers the engine may evaluate right after the element's: let it.
+    await null;
+    const resolve = registered.get('micro');
+    if (resolve) return resolve();
+    if (!hasWarnedAboutMicro) console.error(`[background-player] engine="micro" needs its own import: import '${PACKAGE_NAME}/micro'`);
+    hasWarnedAboutMicro = true;
+    return `the micro engine is not imported (import '${PACKAGE_NAME}/micro')`;
   },
   'hls.js': async () => {
     const { createHlsEngine, loadHls } = await import('./hlsjs.js');

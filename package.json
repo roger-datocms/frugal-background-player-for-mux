@@ -18,6 +18,11 @@
       "import": "./dist/element.js",
       "default": "./dist/element.js"
     },
+    "./micro": {
+      "types": "./dist/micro.d.ts",
+      "import": "./dist/micro.js",
+      "default": "./dist/micro.js"
+    },
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js",
@@ -38,6 +43,7 @@
       "default": "./dist/astro/index.js"
     },
     "./standalone": "./dist/standalone/background-player.js",
+    "./standalone/micro": "./dist/standalone/micro.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -48,6 +54,7 @@
   ],
   "sideEffects": [
     "./dist/index.js",
+    "./dist/micro.js",
     "./dist/react.js",
     "./dist/vue.js",
     "./dist/svelte/*",

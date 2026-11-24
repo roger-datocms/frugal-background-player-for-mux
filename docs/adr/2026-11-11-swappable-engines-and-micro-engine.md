@@ -3,6 +3,10 @@
 Amended 2026-11-12: a failed engine now falls back to the browser's own players, never to another streaming engine.
 See `2026-11-12-browser-native-fallbacks.md`.
 
+Amended 2026-11-24: the micro engine is no longer loaded on demand. A page imports it (`…/micro`) and it ships in
+the page's own bundle; without the import, `engine="micro"` fails like any engine and names the missing import.
+Bundle size was never a goal next to video bytes, and 8 kB is too small to be worth a request of its own.
+
 ## Context
 
 The element played every stream through hls.js: 185 kB gzipped, loaded when the first video comes near. Most of it

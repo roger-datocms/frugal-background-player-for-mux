@@ -28,6 +28,7 @@ const pageHtml = (engine) => `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>html, body { margin: 0; } background-player { display: block; width: 100vw; height: 100vh; }</style>
+    ${engine === 'micro' ? '<script type="module" src="/dist/standalone/micro.js"></script>' : ''}
     <script type="module" src="/dist/standalone/background-player.js"></script>
   </head>
   <body>

@@ -52,7 +52,8 @@ test('without Media Source Extensions, every engine gives way to native HLS wher
 });
 
 test('an engine whose code fails to load counts as a failed engine, not a player stuck loading', async ({ page }) => {
-  await page.route(/\/chunks\/(hlsjs|micro)-/, (route) => route.abort());
+  test.skip(process.env.ENGINE === 'micro', 'the micro engine comes with the page, not on demand');
+  await page.route(/\/chunks\/hlsjs-/, (route) => route.abort());
   await openPage(page);
   const errors = trackErrors(page);
   const id = await addVideo(page, { src: FIXTURES.loop30, priority: true });

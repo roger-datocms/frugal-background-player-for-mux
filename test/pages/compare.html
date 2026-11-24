@@ -19,6 +19,7 @@
       const id = params.get('id');
       let element;
       if (params.get('player') === 'smarter') {
+        if (params.get('engine') === 'micro') await import('/dist/standalone/micro.js');
         await import('/dist/standalone/background-player.js');
         element = document.createElement('background-player');
         element.setAttribute('playback-id', id);

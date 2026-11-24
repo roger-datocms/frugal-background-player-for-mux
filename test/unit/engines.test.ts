@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createEngine, type EngineEvents, type EngineOptions } from '../../src/engines/index.js';
 import { mp4Urls } from '../../src/engines/mp4.js';
 import { readOptions } from '../../src/options.js';
 
@@ -31,5 +32,15 @@ describe('mp4Urls', () => {
   it('has nothing for HLS URLs and clips', () => {
     expect(mp4Urls({ kind: 'url', url: '/a.m3u8' }, { width: 640, height: 360 }, 1, null)).toEqual([]);
     expect(mp4Urls({ ...mux, clipStart: 2 }, { width: 640, height: 360 }, 1, null)).toEqual([]);
+  });
+});
+
+describe('micro engine import', () => {
+  it('is missing until the page imports it', async () => {
+    const create = () => createEngine('micro', {} as EngineOptions, {} as EngineEvents);
+    expect(await create()).toEqual({ reason: expect.stringContaining('the micro engine is not imported') });
+    await import('../../src/micro.js');
+    // Node has no Media Source Extensions: the engine is found, and says so.
+    expect(await create()).toEqual({ reason: expect.stringContaining('no Media Source Extensions') });
   });
 });

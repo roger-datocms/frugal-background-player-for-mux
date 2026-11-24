@@ -20,7 +20,8 @@ from Mux. Its goal is to make Mux deliver, and DatoCMS bill, as few seconds of v
 
 ## Engines
 
-- Each engine in `src/engines/` implements `Engine` (`types.ts`) and registers in `engines/index.ts`. The controller
+- Each engine in `src/engines/` implements `Engine` (`types.ts`) and registers in `engines/index.ts`. hls.js and MP4
+  load on first use; micro is a separate import (`src/micro.ts`) that pages bundle themselves. The controller
   asks the registry for one engine: the page's `engine`, else the default for the browser. When it fails, only the
   browser's own players follow (native HLS, then Mux's MP4 file); streaming engines never stand in for each other.
 - `debug` only adds information (console, error on the element, `debug` events). It never changes behavior.

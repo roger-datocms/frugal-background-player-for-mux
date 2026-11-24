@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import 'unofficial-smart-background-player-for-mux/micro';
 import { ReactBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/react';
 
 const style = { display: 'block', width: '100%', aspectRatio: '16 / 9' };

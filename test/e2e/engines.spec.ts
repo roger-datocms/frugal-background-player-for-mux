@@ -72,3 +72,16 @@ test('without debug, a fallback plays silently, and only a total failure shows o
   if (canPlayNatively) expect(await shownError(page, id)).toBeNull();
   else expect(await shownError(page, id)).toMatch(/^Background video error: micro: unsupported stream: unsupported tag #EXT-X-BYTERANGE/);
 });
+
+test('engine="micro" without its import fails over like any engine, and says which import is missing', async ({ page }) => {
+  await page.goto('/test/pages/no-micro.html');
+  await page.waitForFunction(() => customElements.get('background-player') !== undefined);
+  const messages: string[] = [];
+  page.on('console', (message) => messages.push(message.text()));
+  const id = await addVideo(page, { src: FIXTURES.loop30, engine: 'micro', priority: true });
+  await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
+  const { state, stats, events } = await snapshot(page, id);
+  if (state === 'playing') expect(stats?.engine).toBe('native');
+  else expect(events.join()).toContain('the micro engine is not imported');
+  expect(messages.join()).toContain('/micro');
+});
