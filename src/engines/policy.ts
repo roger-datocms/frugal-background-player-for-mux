@@ -18,8 +18,32 @@ export const QUICK_START_HEADROOM = 0.4;
 export const UNLIMITED_ESTIMATE = 10_000_000;
 /** A rendition is affordable when its bitrate fits in this share of the measured bandwidth (hls.js's own factor). */
 export const UPGRADE_HEADROOM = 0.7;
-/** Delays before retrying after the network failed. */
-export const NETWORK_RETRY_DELAYS_MS = [2000, 6000];
+/**
+ * Delays before retrying a failed request while no media has arrived yet. Short, because the browser's own players
+ * may succeed where an engine can't (a blocked request, a proxy), so they get their turn soon.
+ */
+const START_RETRY_DELAYS_MS = [2000, 6000];
+/**
+ * Once media has arrived, the connection has worked, so a failure is an outage that no other player would survive
+ * either. Mux Player's backoff: about a minute in all.
+ */
+const OUTAGE_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16_000, 30_000];
+/** Mux answers 412 while it is still preparing a video. Mux Player's delays: about five minutes in all. */
+const NOT_READY_RETRY_DELAYS_MS = [5000, 60_000, 60_000, 60_000, 60_000, 60_000];
+
+/**
+ * How long to wait before retrying a failed request, or null when retrying won't help: after the last attempt, and
+ * for a 4xx (a wrong ID, a deleted video, an expired token).
+ *
+ * @param status - The HTTP status, or 0 when there was no response (offline, DNS, timeout)
+ * @param attempt - Retries made since the last success
+ * @param hasMedia - A media segment has arrived on this connection
+ */
+export const retryDelay = (status: number, attempt: number, hasMedia: boolean): number | null => {
+  if (status === 412) return NOT_READY_RETRY_DELAYS_MS[attempt] ?? null;
+  if (status !== 0 && status < 500 && status !== 408 && status !== 429) return null;
+  return (hasMedia ? OUTAGE_RETRY_DELAYS_MS : START_RETRY_DELAYS_MS)[attempt] ?? null;
+};
 
 /** Device pixel ratio to serve. */
 export const servedDpr = (): number => Math.min(globalThis.devicePixelRatio || 1, MAX_DPR);

@@ -3,9 +3,9 @@ import { getBandwidthEstimate, setBandwidthEstimate } from '../../coordinator.js
 import { streamUrl } from '../../mux.js';
 import { loopMegabytes, pickCapIndex, requiredWidth } from '../../sizing.js';
 import {
-  NETWORK_RETRY_DELAYS_MS,
   PRELOAD_SECONDS,
   QUICK_START_HEADROOM,
+  retryDelay,
   servedDpr,
   STALL_BUFFER_SECONDS,
   START_GAP_SECONDS,
@@ -38,13 +38,16 @@ const EDGE_SECONDS = 0.05;
 const HOLE_EDGE_SECONDS = 0.25;
 /** Holes up to this size are jumped at once; larger ones once the segments around them are known to be in. */
 const MAX_HOLE_SECONDS = 2;
+/** How far inside the next range a skipped hole lands. */
+const HOLE_PADDING_SECONDS = 0.05;
 /** Seconds a playhead may stay frozen with data ahead before the engine gives up, so the next engine can take over. */
 const FROZEN_LIMIT_CHECKS = 5;
 /** A segment downloaded more often than this within the window means the loader runs in circles. */
 const MAX_REPEATS = 2;
 const REPEAT_WINDOW_MS = 10_000;
-/** HTTP statuses worth retrying, besides every 5xx. */
-const RETRYABLE_STATUSES = [408, 429];
+/** How long a request may take to answer, and to arrive in full. hls.js's limits for segments. */
+const FIRST_BYTE_TIMEOUT_MS = 10_000;
+const BODY_TIMEOUT_MS = 120_000;
 /** Codec families that live in a separate audio rendition when a variant names an audio group. */
 const AUDIO_CODEC = /^(mp4a|ac-3|ec-3|opus|flac)/;
 
@@ -73,14 +76,25 @@ class NetworkError extends Error {}
 
 /** Fetches and reads the body, turning connection failures into {@link NetworkError} and HTTP failures into {@link HttpError}. */
 const request = async <Body>(url: string, signal: AbortSignal, read: (response: Response) => Promise<Body>): Promise<Body> => {
+  // A request that never answers (a captive portal, a connection lost in a network switch) must not hang the engine.
+  // AbortSignal.any would be shorter, but iOS 17.1 to 17.3 lacks it.
+  const timeout = new AbortController();
+  const cancel = (): void => timeout.abort();
+  signal.addEventListener('abort', cancel);
+  let timer = setTimeout(cancel, FIRST_BYTE_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal });
+    const response = await fetch(url, { signal: timeout.signal });
+    clearTimeout(timer);
+    timer = setTimeout(cancel, BODY_TIMEOUT_MS);
     if (!response.ok) throw new HttpError(response.status, url);
     // Inside the try: a connection can drop half-way through the body.
     return await read(response);
   } catch (error) {
     if (signal.aborted || error instanceof HttpError) throw error;
-    throw new NetworkError(error instanceof Error ? error.message : String(error));
+    throw new NetworkError(timeout.signal.aborted ? 'timeout' : error instanceof Error ? error.message : String(error));
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', cancel);
   }
 };
 
@@ -155,6 +169,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   const failWith = (error: unknown): void => {
     if (isDestroyed || abort.signal.aborted) return;
     if (error instanceof UnsupportedStreamError) fail(`unsupported stream: ${error.message}`);
+    else if (error instanceof NetworkError) fail(`network: ${error.message}`);
     else fail(error instanceof Error ? error.message : String(error));
   };
 
@@ -314,9 +329,10 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     const now = performance.now();
     const recent = (downloads.get(`${level}:${index}`) ?? []).filter((at) => now - at < REPEAT_WINDOW_MS);
     if (recent.length >= MAX_REPEATS) throw new Error(`segment ${index} downloaded ${recent.length} times in ${REPEAT_WINDOW_MS / 1000} s`);
-    downloads.set(`${level}:${index}`, [...recent, now]);
     const { data, milliseconds } = await fetchBytes(segment.uri);
     if (isDestroyed) return;
+    // Only what arrived counts: a failed attempt delivered nothing, and its retry must reach the network.
+    downloads.set(`${level}:${index}`, [...recent, now]);
     segments += 1;
     bytes += data.length;
     networkRetries = 0;
@@ -446,6 +462,38 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     if (end > 0 && video.buffered.length && video.buffered.start(0) < end) await remove(0, end);
   };
 
+  let retry = (): void => {};
+
+  /**
+   * After a failed request: schedules `again` when retrying may help.
+   *
+   * @returns False when the failure is final, for the caller to report
+   */
+  const retryLater = (error: unknown, again: () => void): boolean => {
+    const status = error instanceof NetworkError ? 0 : error instanceof HttpError ? error.status : null;
+    const delay = status === null ? null : retryDelay(status, networkRetries, segments > 0);
+    if (delay === null || isDestroyed) return false;
+    networkRetries += 1;
+    events.log(`network error, retrying in ${delay} ms`, (error as Error).message);
+    // Until the timer fires, no other trigger may retry: `timeupdate` alone would use up every retry in a second.
+    isRetryPending = true;
+    retry = () => {
+      isRetryPending = false;
+      again();
+    };
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => retry(), delay);
+    return true;
+  };
+
+  /** The browser says the connection is back: don't wait for the timer, and start counting retries afresh. */
+  const onOnline = (): void => {
+    if (!isRetryPending) return;
+    clearTimeout(retryTimer);
+    networkRetries = 0;
+    retry();
+  };
+
   /** Loads what the buffer needs next. Runs whenever something changes; does nothing when nothing is due. */
   const pump = async (): Promise<void> => {
     if (isDestroyed || isFailed || isBusy || isRetryPending || !wantsLoad || isLoaderStopped || !levels.length || mediaSource.readyState === 'closed') return;
@@ -469,24 +517,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
         await trimBackBuffer();
       }
     } catch (error) {
-      const isRetryable = error instanceof NetworkError || (error instanceof HttpError && (error.status >= 500 || RETRYABLE_STATUSES.includes(error.status)));
-      if (isRetryable && !isDestroyed) {
-        const delay = NETWORK_RETRY_DELAYS_MS[networkRetries];
-        if (delay !== undefined) {
-          networkRetries += 1;
-          events.log(`network error, retrying in ${delay} ms`, error.message);
-          // Until the timer fires, no other trigger may retry: `timeupdate` alone would use up every retry in a second.
-          isRetryPending = true;
-          clearTimeout(retryTimer);
-          retryTimer = setTimeout(() => {
-            isRetryPending = false;
-            void pump();
-          }, delay);
-          return;
-        }
-        fail(error instanceof NetworkError ? `network: ${error.message}` : error.message);
-        return;
-      }
+      if (retryLater(error, () => void pump())) return;
       failWith(error);
       return;
     } finally {
@@ -504,17 +535,29 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       frozenChecks = 0;
       return;
     }
-    if (skipHole(time)) return;
-    const hasDataAhead = bufferedAhead(video.buffered, time) >= STALL_BUFFER_SECONDS || Array.from({ length: video.buffered.length }, (_, range) => video.buffered.start(range)).some((start) => start > time);
-    if (!hasDataAhead) return;
+    const hasSkipped = skipHole(time);
+    // A later range counts as data ahead only when nothing is on its way to fill the space before it.
+    const isLoading = isBusy || isRetryPending;
+    const hasDataAhead =
+      hasSkipped ||
+      bufferedAhead(video.buffered, time) >= STALL_BUFFER_SECONDS ||
+      (!isLoading && Array.from({ length: video.buffered.length }, (_, range) => video.buffered.start(range)).some((start) => start > time));
+    if (!hasDataAhead) {
+      // Frozen for lack of data: don't depend on a `waiting` event, which WebKit doesn't always send.
+      if (!isLoading) onWaiting();
+      return;
+    }
     // A watchdog: frozen with data ahead that seeking doesn't release. Reported as an error, never a silent freeze.
     frozenChecks += 1;
     if (frozenChecks >= FROZEN_LIMIT_CHECKS) {
       fail(`playhead frozen at ${time.toFixed(3)} s for ${frozenChecks} s with data ahead`);
       return;
     }
-    events.log(`playhead frozen at ${time.toFixed(3)} with data ahead; seeking in place`);
-    video.currentTime = time;
+    if (hasSkipped) return;
+    // In place first; then a step forward, past a frame the decoder may be stuck on (hls.js nudges the same way).
+    const nudge = frozenChecks > 2 ? 0.1 : 0;
+    events.log(`playhead frozen at ${time.toFixed(3)} with data ahead; seeking ${nudge ? 'forward' : 'in place'}`);
+    video.currentTime = time + nudge;
   };
 
   /** A stall: the browser evicted part of a kept loop, or the playhead sits just before a small gap. */
@@ -551,7 +594,8 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     // is in the media itself. Otherwise a segment is still missing, and the loader fetches it instead.
     if (next === null || (next - time > MAX_HOLE_SECONDS && !isHoleInMedia(time, next))) return false;
     events.log(`skipping a ${(next - time).toFixed(3)} s gap`);
-    video.currentTime = next;
+    // Just inside the range: a seek to its exact start can land a hair short of it and stall again.
+    video.currentTime = next + HOLE_PADDING_SECONDS;
     return true;
   };
 
@@ -583,6 +627,9 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
   video.addEventListener('waiting', onWaiting);
   video.addEventListener('timeupdate', onTimeUpdate);
   video.addEventListener('error', onVideoError);
+  globalThis.addEventListener('online', onOnline);
+  // A closed MediaSource takes no more data: an error, never a silent freeze.
+  mediaSource.addEventListener('sourceclose', () => fail('MediaSource closed'));
   video.src = objectUrl;
 
   const setUp = async (): Promise<void> => {
@@ -601,10 +648,12 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
     keepsLoop = options.isLooping && loopMegabytes(playlist.duration, capBitrate) <= options.maxLoopMegabytes;
     void pump();
   };
-  setUp().catch((error: unknown) => {
-    if (error instanceof NetworkError) fail(`network: ${error.message}`);
-    else failWith(error);
-  });
+  const start = (): void => {
+    setUp().catch((error: unknown) => {
+      if (!retryLater(error, start)) failWith(error);
+    });
+  };
+  start();
 
   return {
     preload: () => {
@@ -645,6 +694,7 @@ export const createMicroEngine = (options: EngineOptions, events: EngineEvents):
       video.removeEventListener('waiting', onWaiting);
       video.removeEventListener('timeupdate', onTimeUpdate);
       video.removeEventListener('error', onVideoError);
+      globalThis.removeEventListener('online', onOnline);
       // Emptying the source is what makes the browser drop the buffer.
       video.removeAttribute('src');
       video.load();

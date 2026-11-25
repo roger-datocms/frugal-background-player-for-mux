@@ -5,9 +5,9 @@ import { getBandwidthEstimate, setBandwidthEstimate } from '../coordinator.js';
 import { streamUrl } from '../mux.js';
 import { loopMegabytes, pickCapIndex, requiredWidth, type Rendition } from '../sizing.js';
 import {
-  NETWORK_RETRY_DELAYS_MS,
   PRELOAD_SECONDS,
   QUICK_START_HEADROOM,
+  retryDelay,
   servedDpr,
   STALL_BUFFER_SECONDS,
   START_GAP_SECONDS,
@@ -53,6 +53,7 @@ export const loadHls = async (): Promise<HlsStatic | null> => {
  */
 export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, events: EngineEvents): Engine => {
   const { video, source } = options;
+  const url = streamUrl(source, options.maxTier);
   const config: Partial<HlsConfig> = {
     autoStartLoad: false,
     maxBufferLength: PRELOAD_SECONDS,
@@ -63,6 +64,9 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     backBufferLength: Infinity,
     // Never spend a segment on measuring bandwidth: the estimate comes for free from earlier players or the browser.
     testBandwidth: false,
+    // hls.js retries a failed segment six times over half a minute before it reports the failure. One quick retry
+    // is enough here: `retryDelay` then decides, the same way for every engine, and a fallback isn't kept waiting.
+    fragLoadPolicy: { default: { ...HlsClass.DefaultConfig.fragLoadPolicy.default, errorRetry: { maxNumRetry: 1, retryDelayMs: 1000, maxRetryDelayMs: 1000 } } },
   };
   // Without these controllers, hls.js ignores alternate audio renditions (fMP4 streams) and buffers video only.
   // Muxed audio inside MPEG-TS segments still downloads: it can't be separated.
@@ -232,17 +236,34 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
       hls.recoverMediaError();
       return;
     }
-    const retryDelay = NETWORK_RETRY_DELAYS_MS[networkRetries];
-    // A playlist that can't be loaded (wrong ID, deleted asset) won't appear by retrying; segments may.
-    const isPlaylistError = data.details === HlsClass.ErrorDetails.MANIFEST_LOAD_ERROR || data.details === HlsClass.ErrorDetails.MANIFEST_PARSING_ERROR;
-    if (data.type === HlsClass.ErrorTypes.NETWORK_ERROR && !isPlaylistError && retryDelay !== undefined) {
+    // Only a failed or timed-out request may succeed on a retry; a playlist that can't be parsed won't.
+    const isLoadFailure = data.type === HlsClass.ErrorTypes.NETWORK_ERROR && /Load(Error|TimeOut)$/.test(data.details);
+    const status = data.response?.code ?? 0;
+    const delay = isLoadFailure ? retryDelay(status, networkRetries, segments > 0) : null;
+    if (delay !== null) {
       networkRetries += 1;
-      events.log(`network error, retrying in ${retryDelay} ms`, data.details);
+      events.log(`network error, retrying in ${delay} ms`, data.details, status);
       clearTimeout(retryTimer);
-      retryTimer = setTimeout(() => hls.startLoad(video.currentTime || -1), retryDelay);
+      retryTimer = setTimeout(retry, delay);
       return;
     }
-    fail(data.details);
+    fail(status ? `${data.details} (HTTP ${status})` : data.details);
+  };
+
+  /** hls.js gave up on a request and stopped loading: start it again. */
+  const retry = (): void => {
+    retryTimer = undefined;
+    // Before the playlist has loaded, startLoad() would not request it again.
+    if (isManifestReady) hls.startLoad(video.currentTime || -1);
+    else hls.loadSource(url);
+  };
+
+  /** The browser says the connection is back: don't wait for the timer, and start counting retries afresh. */
+  const onOnline = (): void => {
+    if (retryTimer === undefined) return;
+    clearTimeout(retryTimer);
+    networkRetries = 0;
+    retry();
   };
 
   hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
@@ -300,10 +321,11 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   hls.on(HlsClass.Events.BUFFER_FLUSHING, (_, data) => events.log(`hls.js flushes ${data.type ?? 'all'} buffer from ${data.startOffset} to ${data.endOffset}`));
   hls.on(HlsClass.Events.ERROR, onError);
   video.addEventListener('waiting', onWaiting);
+  globalThis.addEventListener('online', onOnline);
   hls.attachMedia(video);
   // The playlist keeps every rendition up to the user's limit; the element's size then narrows it on the client,
   // where it can change when the element resizes.
-  hls.loadSource(streamUrl(source, options.maxTier));
+  hls.loadSource(url);
 
   return {
     preload: () => {
@@ -338,6 +360,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
       clearTimeout(retryTimer);
       clearInterval(frozenTimer);
       video.removeEventListener('waiting', onWaiting);
+      globalThis.removeEventListener('online', onOnline);
       hls.destroy();
     },
   };

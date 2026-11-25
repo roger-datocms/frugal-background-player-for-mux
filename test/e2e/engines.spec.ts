@@ -85,3 +85,16 @@ test('a page that does not import the micro engine plays with hls.js, and never 
   expect((await snapshot(page, id)).stats?.engine).toBe('hls.js');
   expect(scripts.some((url) => /micro/.test(url))).toBe(false);
 });
+
+test('a micro import that runs after players exist moves them to the micro engine', async ({ page }) => {
+  test.skip(Boolean(process.env.ENGINE), 'checks the default engine');
+  // A framework may load the page's micro import after the element's (a layout registers the element, a page imports micro).
+  await openPage(page, { engine: 'hls.js' });
+  const id = await addVideo(page, { src: FIXTURES.loop30, priority: true });
+  await waitForState(page, id, 'playing');
+  expect((await snapshot(page, id)).stats?.engine).toBe('hls.js');
+  await page.addScriptTag({ type: 'module', url: '/dist/standalone/micro-playback-engine.js' });
+  await expect.poll(async () => (await snapshot(page, id)).stats?.engine).toBe('micro');
+  await waitForState(page, id, 'playing');
+  await waitForTime(page, id, 1);
+});

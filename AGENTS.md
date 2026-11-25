@@ -25,9 +25,9 @@ from Mux. Its goal is to make Mux deliver, and DatoCMS bill, as few seconds of v
   asks the registry for one engine: micro when the page imported it, else hls.js. When it fails, only the
   browser's own players follow (native HLS, then Mux's MP4 file); streaming engines never stand in for each other.
 - `debug` only adds information (console, error on the element, `debug` events). It never changes behavior.
-- Shared buffering and quality constants live in `engines/policy.ts`. Every engine must follow them.
-- Run the browser suites against one engine with `ENGINE=micro` (or `hls.js`, `native`). The framework apps don't
-  import micro, so they run on hls.js or `native` only.
+- Shared buffering, quality and retry rules live in `engines/policy.ts`. Every engine must follow them.
+- Run the browser suites against one engine with `ENGINE=micro` (or `hls.js`, `native`). Each framework app imports
+  micro on one page (`/micro`); its other pages run on hls.js or `native`.
 - After changing the micro engine's remuxer, run `npm run check:remux` (real Mux streams, ffprobe and ffmpeg).
 
 ## Rules

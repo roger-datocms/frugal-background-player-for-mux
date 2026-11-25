@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { APPS, selectedApps } from './apps.mjs';
 import { useEngineUnderTest } from '../e2e/helpers';
 
-// With ENGINE=native, every element in every app uses that engine. The apps don't import the micro engine.
+// With ENGINE=native, every element in every app uses that engine. Each app imports the micro engine on one page only.
 test.beforeEach(({ page }) => useEngineUnderTest(page));
 
 type Reading = { state: string; time: number; isVideoPaused: boolean | null; hasPausedAttribute: boolean; readyState?: number; buffered?: string; stats?: unknown } | null;
@@ -46,8 +46,29 @@ const watch = (page: Page) => {
   return { problems, segments };
 };
 
+/** Resolves to true when the page downloaded hls.js, whatever a bundler named its file. */
+const watchForHls = (page: Page) => {
+  const scripts: Promise<string>[] = [];
+  page.on('response', (response) => {
+    if (response.request().resourceType() === 'script') scripts.push(response.text().catch(() => ''));
+  });
+  // An event name that only hls.js contains.
+  return async () => (await Promise.all(scripts)).some((text) => text.includes('hlsMediaAttaching'));
+};
+
 for (const name of selectedApps() as string[]) {
   const app = APPS[name];
+  test(`${app.label}: a page that imports the micro engine plays with it`, async ({ page }) => {
+    test.skip(Boolean(process.env.ENGINE), 'checks the engine the page chose');
+    const { problems } = watch(page);
+    const hasLoadedHls = watchForHls(page);
+    await page.goto(`http://localhost:${app.port}${app.micro}`);
+    await expectReading(page, 'hero', (now) => now?.state === 'playing' && now.time > 0.5, 'the hero plays');
+    expect.soft((await read(page, 'hero'))?.stats, 'on the micro engine').toMatchObject({ engine: 'micro' });
+    // Imported after the element, the micro engine still takes over, but the element may have fetched hls.js by then.
+    if (!app.isMicroLate) expect.soft(await hasLoadedHls(), 'hls.js is never downloaded').toBe(false);
+    expect(problems, 'no console errors or warnings').toEqual([]);
+  });
   for (const [home, variant] of Object.entries(app.pages as Record<string, string>)) {
     test.describe(`${app.label}, ${variant}`, () => {
       const origin = `http://localhost:${app.port}`;
@@ -60,8 +81,10 @@ for (const name of selectedApps() as string[]) {
         expect.soft(html.includes('<video'), 'and no shadow tree or player').toBe(false);
 
         const { problems, segments } = watch(page);
+        const hasLoadedHls = watchForHls(page);
         await page.goto(`${origin}${home}`);
         await expectReading(page, 'hero', (now) => now?.state === 'playing' && now.time > 0.5, 'the hero plays after hydration');
+        if (!process.env.ENGINE) expect.soft(await hasLoadedHls(), 'a page without the micro import loads hls.js').toBe(true);
 
         const overlay = await page.evaluate(() => {
           const overlay = document.getElementById('overlay');

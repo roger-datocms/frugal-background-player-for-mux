@@ -3,6 +3,7 @@ import {
   createEngine,
   chooseEngine,
   fallbackPlan,
+  onMicroEngine,
   MAX_DPR,
   type Engine,
   type EngineEvents,
@@ -564,6 +565,16 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     update();
   };
 
+  /** The page's micro import ran after this player chose hls.js: start again, with the micro engine. */
+  const onMicroImported = (): void => {
+    if (plan[0] !== 'hls.js' || testEngine()) return;
+    log('the micro engine was imported; switching to it');
+    resetEngines();
+    unmount();
+    update();
+  };
+  let stopMicroListener: (() => void) | null = null;
+
   /** A page restored from the back/forward cache can hold a dead media pipeline: start the player afresh. */
   const onPageShow = (event: PageTransitionEvent): void => {
     if (!event.persisted) return;
@@ -615,6 +626,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       observe();
       document.addEventListener('visibilitychange', update);
       globalThis.addEventListener('online', onOnline);
+      stopMicroListener = onMicroEngine(onMicroImported);
       globalThis.addEventListener('pageshow', onPageShow);
       reducedMotionQuery?.addEventListener('change', update);
       connection?.addEventListener('change', update);
@@ -629,6 +641,7 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       cancelAnimationFrame(resizeFrame);
       document.removeEventListener('visibilitychange', update);
       globalThis.removeEventListener('online', onOnline);
+      stopMicroListener?.();
       globalThis.removeEventListener('pageshow', onPageShow);
       reducedMotionQuery?.removeEventListener('change', update);
       connection?.removeEventListener('change', update);

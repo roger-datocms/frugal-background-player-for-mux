@@ -9,6 +9,9 @@ uses hls.js. The `engine` attribute is gone: a per-element choice on top of the 
 the test suites can still force an engine (`ENGINE`). Where this text says "the page names it with `engine`", read
 "the page imports it".
 
+Amended 2026-11-24: an import that runs after players exist (a framework may load it later than the element's)
+moves the players that chose hls.js to the micro engine. Without this, the engine depended on load order.
+
 ## Context
 
 The element played every stream through hls.js: 185 kB gzipped, loaded when the first video comes near. Most of it

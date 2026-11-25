@@ -20,6 +20,8 @@ import Base from '../../layouts/Base.astro';
       const hero = document.getElementById('hero');
       const states = document.getElementById('states');
       if (!hero || !states) return;
+      // The video may already play when the page has finished loading (the poster can arrive last): start from the current state.
+      states.textContent = (hero as HTMLElement & { state: string }).state;
       hero.addEventListener('statechange', (event) => {
         states.textContent += ` ${(event as CustomEvent).detail.state}`;
       });

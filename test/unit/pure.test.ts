@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bufferedAhead, isFullyBuffered, type Ranges } from '../../src/buffer.js';
+import { retryDelay } from '../../src/engines/policy.js';
 import { MUX_TIERS, parseTier, posterUrl, streamUrl, tierForSize, type Source } from '../../src/mux.js';
 import { parseAspectRatio, parseMargin, readOptions } from '../../src/options.js';
 import { loopMegabytes, parsePlaylistRenditions, pickCapIndex, requiredWidth } from '../../src/sizing.js';
@@ -221,5 +222,23 @@ describe('options', () => {
     expect(parseAspectRatio('wide')).toBeNull();
     expect(parseAspectRatio('16/0')).toBeNull();
     expect(parseAspectRatio(null)).toBeNull();
+  });
+});
+
+describe('retryDelay', () => {
+  it('never retries a 4xx, except the ones that pass', () => {
+    expect([400, 401, 403, 404, 410].map((status) => retryDelay(status, 0, true))).toEqual([null, null, null, null, null]);
+    expect([408, 429, 500, 503].every((status) => retryDelay(status, 0, false) === 2000)).toBe(true);
+  });
+
+  it('gives up sooner before any media arrived than during an outage', () => {
+    const delays = (hasMedia: boolean) => Array.from({ length: 7 }, (_, attempt) => retryDelay(0, attempt, hasMedia));
+    expect(delays(false)).toEqual([2000, 6000, null, null, null, null, null]);
+    expect(delays(true)).toEqual([1000, 2000, 4000, 8000, 16_000, 30_000, null]);
+  });
+
+  it('waits about five minutes for a video Mux is still preparing', () => {
+    const delays = Array.from({ length: 7 }, (_, attempt) => retryDelay(412, attempt, false));
+    expect(delays).toEqual([5000, 60_000, 60_000, 60_000, 60_000, 60_000, null]);
   });
 });

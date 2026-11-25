@@ -224,7 +224,7 @@ The video plays for every visitor by default. Set `respect-reduced-motion` and `
 
 The default engine, hls.js, is stable and well tested. The micro engine is an experimental rewrite for this one use: decorative background videos. It is about 8 kB gzipped against hls.js's 185 kB, so the video starts sooner, most of all on slow connections. It deliberately leaves out what hls.js offers beyond that: live streams, encrypted streams, captions, separate audio tracks (`include-audio`) and codecs other than H.264.
 
-To use it, add one import next to the element's. Every video on the site then plays with the micro engine, and hls.js is never downloaded. There is nothing to set on the tag. With script tags, load `standalone/micro-playback-engine.js` first.
+To use it, add one import next to the element's. Every video on the site then plays with the micro engine, and hls.js is never downloaded. There is nothing to set on the tag. With script tags, load `standalone/micro-playback-engine.js` first. If your framework loads the import later than the element's (a layout registers the element, a page imports the engine), players switch to the micro engine when it arrives, but hls.js may have been downloaded by then.
 
 ```js
 import 'unofficial-smart-background-player-for-mux';

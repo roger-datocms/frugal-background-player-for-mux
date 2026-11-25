@@ -11,6 +11,8 @@ export type CreateEngine = (options: EngineOptions, events: EngineEvents) => Eng
 /** The micro engine, once the page imports `…/micro-playback-engine`. It ships in the page's own bundle, never on demand. */
 let microEngine: (() => CreateEngine | string) | null = null;
 
+const microListeners = new Set<() => void>();
+
 /**
  * Makes the micro engine the page's engine: every element uses it instead of hls.js. Called by `…/micro-playback-engine`.
  *
@@ -18,6 +20,18 @@ let microEngine: (() => CreateEngine | string) | null = null;
  */
 export const useMicroEngine = (resolve: () => CreateEngine | string): void => {
   microEngine = resolve;
+  microListeners.forEach((listener) => listener());
+};
+
+/**
+ * Calls `listener` when the page's micro import runs. A framework may load that import after the element's, when
+ * players already exist.
+ *
+ * @returns A function that stops listening
+ */
+export const onMicroEngine = (listener: () => void): (() => void) => {
+  microListeners.add(listener);
+  return () => microListeners.delete(listener);
 };
 
 /**
