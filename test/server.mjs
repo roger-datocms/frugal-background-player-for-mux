@@ -1,7 +1,9 @@
 // Static server for the tests and the demo. Serves the repository root.
 //   /slow/<kbps>/<path>   the same file, throttled to that many kilobits per second
 //   /missing/...          always 404
-// Responses are never cached, so every re-request of a segment is visible to the tests. JavaScript is gzipped, as
+//   /cached/<path>        the same file, with segments cacheable for a week as Mux serves them
+//   /cached-<key>/<path>  the same, and counts what the server really sends; /deliveries/<key> returns the counts
+// Otherwise responses are never cached, so every re-request of a segment is visible to the tests. JavaScript is gzipped, as
 // production hosts serve it, so script sizes and timings measured here hold elsewhere.
 import { spawn } from 'node:child_process';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
@@ -50,9 +52,27 @@ const throttle = (stream, response, kbps) => {
   response.on('close', () => clearInterval(timer));
 };
 
+/** Segments sent under each /cached-<key>/ prefix, by path: what a CDN would bill, unlike requests a cache answered. */
+const deliveries = new Map();
+
 createServer((request, response) => {
   const url = new URL(request.url, `http://${request.headers.host}`);
   let path = decodeURIComponent(url.pathname);
+  const deliveriesKey = path.match(/^\/deliveries\/([\w-]+)$/)?.[1];
+  if (deliveriesKey) {
+    response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(deliveries.get(deliveriesKey) ?? {}));
+    return;
+  }
+  // Like Mux's segments, cacheable for a week: the browser's cache may answer a repeat request.
+  const cached = path.match(/^\/cached(?:-([\w-]+))?(\/.*)$/);
+  const isCacheable = Boolean(cached);
+  if (cached) path = cached[2];
+  const key = cached?.[1];
+  if (key && /\.(ts|m4s)$/.test(path)) {
+    const counts = deliveries.get(key) ?? {};
+    counts[path] = (counts[path] ?? 0) + 1;
+    deliveries.set(key, counts);
+  }
   const slow = path.match(/^\/slow\/(\d+)(\/.*)$/);
   if (slow) path = slow[2];
   const file = normalize(join(ROOT, path === '/' ? '/demo/index.html' : path));
@@ -68,7 +88,7 @@ createServer((request, response) => {
   }
   const headers = {
     'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
-    'Cache-Control': 'no-store',
+    'Cache-Control': isCacheable && !/\.m3u8$/.test(path) ? 'max-age=604800' : 'no-store',
     'Access-Control-Allow-Origin': '*',
     'Accept-Ranges': 'bytes',
   };

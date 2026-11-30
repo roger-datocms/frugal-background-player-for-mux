@@ -2,7 +2,6 @@
 // <background-player>, in three visitor scenarios.
 // Chromium, 2× screen, browser cache off (so every re-request counts), real Mux streams from www.datocms.com.
 //   npm run compare
-//   npm run compare -- --engines   also <background-player> with the micro engine, next to the default engine
 import { chromium } from '@playwright/test';
 import { trackDelivery } from './delivery.mjs';
 import { spawn } from 'node:child_process';
@@ -50,8 +49,7 @@ const measure = async (browser, player, scenario) => {
   await cdp.send('Network.enable');
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
   const delivery = trackDelivery(cdp);
-  const [kind, engine] = player.split(':');
-  await page.goto(`${BASE}?player=${kind}&id=${scenario.id}&top=${scenario.top}${engine ? `&engine=${engine}` : ''}`);
+  await page.goto(`${BASE}?player=${player}&id=${scenario.id}&top=${scenario.top}`);
   await scenario.run(page);
   await context.close();
   const { bytes, segments, seconds, unknown } = delivery.totals();
@@ -62,9 +60,8 @@ const measure = async (browser, player, scenario) => {
 const server = spawn(process.execPath, ['test/server.mjs'], { stdio: 'ignore' });
 await new Promise((resolve) => setTimeout(resolve, 1000));
 const browser = await chromium.launch();
-const compareEngines = process.argv.includes('--engines');
-const players = compareEngines ? ['mux', 'smarter:hls.js', 'smarter:micro'] : ['mux', 'smarter'];
-console.log(`| Scenario | Mux Player 3.14.1 | ${compareEngines ? 'background-player (hls.js) | background-player (micro)' : 'background-player'} |`);
+const players = ['mux', 'smarter'];
+console.log(`| Scenario | Mux Player 3.14.1 | background-player |`);
 console.log(`|---|${players.map(() => '---').join('|')}|`);
 const cell = ({ megabytes, count, seconds }) => `${seconds.toFixed(0)} s billed, ${megabytes.toFixed(1)} MB (${count} segments)`;
 for (const scenario of SCENARIOS) {

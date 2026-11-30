@@ -15,20 +15,23 @@ export const FIXTURES = {
   poster: '/test/fixtures/poster.jpg',
 } as const;
 
+/**
+ * A fixture served the way Mux serves segments: cacheable, so the browser's cache may answer a repeat request. With
+ * a key, the server counts what it really sends; read the counts with {@link deliveries}.
+ */
+export const cacheable = (fixture: string, key?: string): string => `/cached${key ? `-${key}` : ''}${fixture}`;
+
+/** Segments the server really sent under a {@link cacheable} key, by path. Requests the browser's cache answered don't count. */
+export const deliveries = async (page: Page, key: string): Promise<Record<string, number>> => (await page.request.get(`/deliveries/${key}`)).json();
+
 export const VIEWPORT_HEIGHT = 720;
 
 type Attributes = Record<string, string | number | true>;
 
-/** The page that loads the micro engine before the element, as a site that imports it does. */
-export const MICRO_PAGE = '/test/pages/micro.html';
-
-/**
- * With `ENGINE=native` (or `hls.js`) in the environment, forces that engine on every element. `ENGINE=micro` needs no
- * forcing: `openPage` opens the page that imports the micro engine.
- */
+/** With `ENGINE=native` (or `hls.js`) in the environment, forces that engine on every element. */
 export const useEngineUnderTest = async (page: Page): Promise<void> => {
   const engine = process.env.ENGINE;
-  if (engine && engine !== 'micro') await page.addInitScript((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine } }), engine);
+  if (engine) await page.addInitScript((engine) => Object.assign(globalThis, { BACKGROUND_PLAYER_TEST: { engine } }), engine);
 };
 
 /** A media segment request, as seen by the browser. */
@@ -37,14 +40,13 @@ export type SegmentRequest = { url: string; at: number; rendition: string; index
 /**
  * Opens the blank test page and waits for the element to be defined.
  *
- * @param engine - `micro` opens the page that imports the micro engine; defaults to `ENGINE` in the environment
  * @param bandwidth - What the player knows about the connection before its first segment: a number of bits per
  *   second (as left by an earlier page), or `unknown` for a browser without any estimate. Defaults to a fast one,
  *   so tests don't depend on what the browser reports about this machine.
  */
 export const openPage = async (
   page: Page,
-  { bandwidth = 50_000_000, engine = process.env.ENGINE }: { bandwidth?: number | 'unknown'; engine?: string } = {},
+  { bandwidth = 50_000_000 }: { bandwidth?: number | 'unknown' } = {},
 ): Promise<void> => {
   await useEngineUnderTest(page);
   await page.addInitScript((bandwidth) => {
@@ -58,7 +60,7 @@ export const openPage = async (
       sessionStorage.setItem('background-player:bandwidth', String(bandwidth));
     }
   }, bandwidth);
-  await page.goto(engine === 'micro' ? MICRO_PAGE : '/test/pages/blank.html');
+  await page.goto('/test/pages/blank.html');
   await page.waitForFunction(() => customElements.get('background-player') !== undefined);
 };
 
@@ -107,6 +109,31 @@ export const trackSegments = (page: Page): SegmentRequest[] => {
     if (match) requests.push({ url: request.url(), at: Date.now() - started, rendition: match[1]!, index: Number(match[2]) });
   });
   return requests;
+};
+
+/**
+ * Measures how long the element's video waits for data while playing, from now on. The pause at a loop's wrap counts
+ * too, so compare against a bound, not zero.
+ *
+ * @returns The longest single wait so far, in milliseconds
+ */
+export const trackLongestStall = async (page: Page, id: string): Promise<() => Promise<number>> => {
+  await page.evaluate((id) => {
+    const video = (document.getElementById(id) as HTMLElement & { video: HTMLVideoElement }).video;
+    const record = { since: 0, longest: 0 };
+    Object.assign(video, { stallRecord: record });
+    video.addEventListener('waiting', () => (record.since = performance.now()));
+    video.addEventListener('playing', () => {
+      if (record.since) record.longest = Math.max(record.longest, performance.now() - record.since);
+      record.since = 0;
+    });
+  }, id);
+  return () =>
+    page.evaluate((id) => {
+      const video = (document.getElementById(id) as HTMLElement & { video: HTMLVideoElement & { stallRecord: { since: number; longest: number } } }).video;
+      const { since, longest } = video.stallRecord;
+      return Math.max(longest, since ? performance.now() - since : 0);
+    }, id);
 };
 
 /** Collects every request URL from now on. */

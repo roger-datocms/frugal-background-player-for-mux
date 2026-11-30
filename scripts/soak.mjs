@@ -1,6 +1,6 @@
 // Plays real Mux loops for a long time and checks that nothing goes wrong slowly: the playhead keeps moving, a kept
 // loop makes no requests after its first pass, and the player never stalls for long.
-//   npx tsx scripts/soak.mjs [--minutes 10] [--engine micro] [--browser webkit]
+//   npx tsx scripts/soak.mjs [--minutes 10] [--browser webkit]
 import { chromium, firefox, webkit } from '@playwright/test';
 import { VIDEOS } from '../test/videos.ts';
 
@@ -9,7 +9,7 @@ const valueOf = (flag, fallback) => {
   return index >= 0 ? process.argv[index + 1] : fallback;
 };
 const MINUTES = Number(valueOf('--minutes', 10));
-const ENGINE = valueOf('--engine', 'micro');
+const ENGINE = 'hls.js';
 const BROWSER = valueOf('--browser', 'chromium');
 const IDS = [VIDEOS.short, VIDEOS.loop, VIDEOS.minute, VIDEOS.portrait];
 
@@ -19,7 +19,7 @@ const requests = [];
 page.on('request', (request) => {
   if (/\.mux\.com\//.test(request.url())) requests.push({ at: Date.now(), url: request.url() });
 });
-await page.goto(`http://localhost:4173/test/pages/${ENGINE === 'micro' ? 'micro' : 'blank'}.html`);
+await page.goto('http://localhost:4173/test/pages/blank.html');
 await page.evaluate(([ids, engine]) => {
   for (const [index, id] of ids.entries()) {
     const element = document.createElement('background-player');

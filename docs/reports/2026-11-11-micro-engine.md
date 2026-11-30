@@ -1,5 +1,8 @@
 # Micro engine spike: report
 
+The micro engine was removed on 2026-11-25 ([decision](../adr/2026-11-25-hls-js-is-the-only-engine-bundled-with-the-element.md)). This report is kept as
+the record of what it measured.
+
 Branch `ts-engine`, 2026-11-11. Written for one decision: ship `engine="micro"` in the alpha behind the flag, or
 not. The longer goal is an engine reliable enough to offer its MPEG-TS support to Mux Background Video.
 

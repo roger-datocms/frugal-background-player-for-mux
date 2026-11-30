@@ -28,41 +28,26 @@ test('tries again by itself after a failure', async ({ page }) => {
   expect((await snapshot(page, id)).events.filter((event) => event.startsWith('error: '))).toHaveLength(1);
 });
 
-test('without Media Source Extensions, every engine gives way to native HLS where the browser has it, before playing', async ({ page }) => {
+test('without Media Source Extensions, hls.js gives way to native HLS where the browser has it, before playing', async ({ page }) => {
+  test.skip(Boolean(process.env.ENGINE), 'checks the default engine');
   await page.addInitScript(() => {
-    // What an iPhone before iOS 17.1 looks like to hls.js and the micro engine.
+    // What an iPhone before iOS 17.1 looks like to hls.js.
     Reflect.deleteProperty(window, 'MediaSource');
     Reflect.deleteProperty(window, 'ManagedMediaSource');
     Reflect.deleteProperty(window, 'WebKitMediaSource');
   });
-  for (const engine of ['hls.js', 'micro']) {
-    await openPage(page, { engine });
-    const canPlayNatively = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '');
-    const id = await addVideo(page, { src: FIXTURES.loop30 });
-    if (!canPlayNatively) {
-      await waitForState(page, id, 'error');
-      expect((await snapshot(page, id)).events.join()).toContain('no Media Source Extensions');
-      continue;
-    }
-    // Some builds claim native HLS but can't decode it; both outcomes are legitimate, a hang is not.
-    await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
-    const outcome = await snapshot(page, id);
-    if (outcome.state === 'playing') expect(outcome.stats?.engine).toBe('native');
-  }
-});
-
-test('an engine whose code fails to load counts as a failed engine, not a player stuck loading', async ({ page }) => {
-  test.skip(process.env.ENGINE === 'micro', 'the micro engine comes with the page, not on demand');
-  await page.route(/\/chunks\/hlsjs-/, (route) => route.abort());
   await openPage(page);
-  const errors = trackErrors(page);
-  const id = await addVideo(page, { src: FIXTURES.loop30, priority: true });
-  // The browser's own HLS player takes over where there is one; elsewhere the element reports the error.
+  const canPlayNatively = await page.evaluate(() => document.createElement('video').canPlayType('application/vnd.apple.mpegurl') !== '');
+  const id = await addVideo(page, { src: FIXTURES.loop30 });
+  if (!canPlayNatively) {
+    await waitForState(page, id, 'error');
+    expect((await snapshot(page, id)).events.join()).toContain('no Media Source Extensions');
+    return;
+  }
+  // Some builds claim native HLS but can't decode it; both outcomes are legitimate, a hang is not.
   await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
-  const { state, stats, events } = await snapshot(page, id);
-  if (state === 'playing') expect(stats?.engine).toBe('native');
-  else expect(events.join()).toContain('could not be loaded');
-  expect(errors.filter((error) => /unhandled|dynamically imported/i.test(error))).toEqual([]);
+  const outcome = await snapshot(page, id);
+  if (outcome.state === 'playing') expect(outcome.stats?.engine).toBe('native');
 });
 
 test('shows the reason on the element after a total failure, unless hide-error-message is set', async ({ page }) => {

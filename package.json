@@ -1,7 +1,7 @@
 {
   "name": "unofficial-smart-background-player-for-mux",
   "version": "0.2.0",
-  "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and never downloads a loop twice. With React, Vue, Svelte and Astro components.",
+  "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and keeps loops in memory. With React, Vue, Svelte and Astro components.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -17,11 +17,6 @@
       "types": "./dist/element.d.ts",
       "import": "./dist/element.js",
       "default": "./dist/element.js"
-    },
-    "./micro-playback-engine": {
-      "types": "./dist/micro-playback-engine.d.ts",
-      "import": "./dist/micro-playback-engine.js",
-      "default": "./dist/micro-playback-engine.js"
     },
     "./react": {
       "types": "./dist/react.d.ts",
@@ -43,7 +38,6 @@
       "default": "./dist/astro/index.js"
     },
     "./standalone": "./dist/standalone/background-player.js",
-    "./standalone/micro-playback-engine": "./dist/standalone/micro-playback-engine.js",
     "./package.json": "./package.json"
   },
   "files": [
@@ -54,7 +48,6 @@
   ],
   "sideEffects": [
     "./dist/index.js",
-    "./dist/micro-playback-engine.js",
     "./dist/react.js",
     "./dist/vue.js",
     "./dist/svelte/*",
@@ -74,7 +67,6 @@
     "test:safari": "npm run build && node test/browsers/run.mjs",
     "test:firefox": "npm run build && node test/browsers/run.mjs --browser firefox",
     "test:android": "npm run build && node test/browsers/run.mjs --android",
-    "check:remux": "tsx scripts/check-remux.mts",
     "measure-start": "npm run build && tsx scripts/measure-start.mjs",
     "test:frameworks": "node test/frameworks/prepare.mjs && playwright test -c playwright.frameworks.config.ts",
     "compare": "npm run build && node scripts/compare.mjs",

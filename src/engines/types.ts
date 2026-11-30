@@ -1,7 +1,7 @@
 import type { Source } from '../mux.js';
 
-/** The engines. A page gets `hls.js`, or `micro` when it imports it; `native` and `mp4` are the browser's own players. */
-export type EngineName = 'micro' | 'hls.js' | 'native' | 'mp4';
+/** The engines: `hls.js`, and the browser's own players, `native` and `mp4`. */
+export type EngineName = 'hls.js' | 'native' | 'mp4';
 
 export type EngineOptions = {
   source: Source;

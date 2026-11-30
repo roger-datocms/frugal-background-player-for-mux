@@ -1,11 +1,12 @@
-import type Hls from 'hls.js';
-import type { ErrorData, HlsConfig } from 'hls.js';
+import Hls, { type ErrorData, type HlsConfig } from 'hls.js';
 import { bufferedAhead, isFullyBuffered } from '../buffer.js';
 import { getBandwidthEstimate, setBandwidthEstimate } from '../coordinator.js';
 import { streamUrl } from '../mux.js';
 import { loopMegabytes, pickCapIndex, requiredWidth, type Rendition } from '../sizing.js';
 import {
+  CACHED_FIRST_BYTE_MS,
   PRELOAD_SECONDS,
+  PROVEN_SAMPLES,
   QUICK_START_HEADROOM,
   retryDelay,
   servedDpr,
@@ -16,31 +17,26 @@ import {
 } from './policy.js';
 import type { Engine, EngineEvents, EngineOptions } from './types.js';
 
-type HlsStatic = typeof Hls;
-
 /** Back buffer for loops too large to keep whole. It matches Mux Player's default. */
 const PARTIAL_BACK_BUFFER_SECONDS = 30;
 /** How often a playing video is checked for a frozen playhead. */
 const FROZEN_CHECK_MS = 1000;
-/**
- * In Chromium, hls.js works around a browser bug by discarding everything buffered after a re-appended segment. Its
- * loop repair (re-fetching a lower-quality opening segment after an upgrade) re-appends exactly that way, so there
- * it would cost a second download of the whole loop. Chromium keeps the mixed-quality loop instead.
- */
-const isChromium = (): boolean => /Chrome\/\d+/.test(globalThis.navigator?.userAgent ?? '');
 const MAX_MEDIA_RECOVERIES = 2;
+const isChromium = (): boolean => /Chrome\/\d+/.test(globalThis.navigator?.userAgent ?? '');
+/** A segment due to play within this many seconds is not repaired: its replacement could arrive too late. */
+const REPAIR_LEAD_SECONDS = 1;
+/** Flushes stop this far inside a segment, so the browser can't take the next segment's first frames with it. */
+const FLUSH_INSET_SECONDS = 0.05;
 
 /**
- * Loads hls.js on first use, so pages pay for it only when a video comes near.
- *
- * @returns null when the script could not be loaded (offline, blocked); a later call tries again
+ * True when a segment came from the browser's cache rather than the network. Resource Timing tells where the server
+ * allows it (same origin, or `Timing-Allow-Origin`, which also fills in `responseStart`). Mux doesn't allow it, and
+ * Firefox then reports a transfer size of 0 for every download, so there an almost instant first byte tells.
  */
-export const loadHls = async (): Promise<HlsStatic | null> => {
-  try {
-    return (await import('hls.js')).default;
-  } catch {
-    return null;
-  }
+const isFromCache = (url: string, firstByteMs: number): boolean => {
+  const entry = globalThis.performance?.getEntriesByName(url).at(-1) as PerformanceResourceTiming | undefined;
+  if (entry && entry.responseStart > 0) return entry.transferSize === 0;
+  return firstByteMs < CACHED_FIRST_BYTE_MS;
 };
 
 /**
@@ -49,9 +45,11 @@ export const loadHls = async (): Promise<HlsStatic | null> => {
  * - during playback, only `bufferSeconds` ahead
  * - never a rendition larger than the element needs
  * - a loop is kept whole in memory, and the loader stops once it is complete
- * - a loop stays in one rendition, because every quality upgrade inside a kept loop costs a re-download
+ * - during a kept loop's first pass, quality follows the connection; then the segments below what the connection
+ *   proved it sustains are fetched again, once, so the loop converges to one rendition
+ *   (docs/adr/2026-11-25-a-kept-loop-converges-once-to-the-best-proven-quality.md)
  */
-export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, events: EngineEvents): Engine => {
+export const createHlsEngine = (options: EngineOptions, events: EngineEvents): Engine => {
   const { video, source } = options;
   const url = streamUrl(source, options.maxTier);
   const config: Partial<HlsConfig> = {
@@ -66,15 +64,17 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     testBandwidth: false,
     // hls.js retries a failed segment six times over half a minute before it reports the failure. One quick retry
     // is enough here: `retryDelay` then decides, the same way for every engine, and a fallback isn't kept waiting.
-    fragLoadPolicy: { default: { ...HlsClass.DefaultConfig.fragLoadPolicy.default, errorRetry: { maxNumRetry: 1, retryDelayMs: 1000, maxRetryDelayMs: 1000 } } },
+    fragLoadPolicy: { default: { ...Hls.DefaultConfig.fragLoadPolicy.default, errorRetry: { maxNumRetry: 1, retryDelayMs: 1000, maxRetryDelayMs: 1000 } } },
   };
   // Without these controllers, hls.js ignores alternate audio renditions (fMP4 streams) and buffers video only.
   // Muxed audio inside MPEG-TS segments still downloads: it can't be separated.
   if (!options.isAudioIncluded) Object.assign(config, { audioStreamController: undefined, audioTrackController: undefined });
   const knownBandwidth = getBandwidthEstimate();
   if (knownBandwidth !== null) config.abrEwmaDefaultEstimate = knownBandwidth;
-  if (isChromium()) config.loopBackBufferFlush = false;
-  const hls = new HlsClass(config);
+  // hls.js's own loop repair re-fetches everything behind any up-switch, as often as one happens. The engine repairs
+  // once, and only what is below the proven quality.
+  config.loopBackBufferFlush = false;
+  const hls = new Hls(config);
 
   let isManifestReady = false;
   let wantsLoad = false;
@@ -82,19 +82,30 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   let isLoaderStopped = false;
   /** hls.js has appended the last segment. Without this, a tail shorter than the gap tolerance could be skipped. */
   let hasReachedEnd = false;
-  /** Level each segment was last buffered at, by sequence number. */
-  const levelOfSegment = new Map<number, number>();
+  /** Each buffered segment's level and media time span, by sequence number. */
+  const bufferedSegments = new Map<number, { level: number; start: number; end: number }>();
+  /** Download rates (bits per second) of the latest segments that came from the network, newest last. */
+  const rates: number[] = [];
+  let isEstimateFresh = false;
+  /** Segments in the playlist; the repair is planned only once every one of them has been buffered. */
+  let segmentCount = 0;
   let keepsLoop = false;
   let hasPreloaded = false;
   let isPlaying = false;
   /** Highest level the element's size justifies. */
   let sizeCap = 0;
-  /** Highest level this player may still switch up to; set once the first segment shows what the network allows. */
-  let upgradeCeiling = Number.POSITIVE_INFINITY;
   let hasChosenLevel = false;
-  let isRestartPending = false;
+  /** Level a blind preload should start over at, once its first segment is in; or null. */
+  let pendingRestartLevel: number | null = null;
   /** Level a restarted preload is re-fetching the first segment at, or null. */
   let restartLevel: number | null = null;
+  /** The loop's one repair: not yet planned, under way, or over (done, unneeded, or given up). */
+  let repairState: 'waiting' | 'running' | 'done' = 'waiting';
+  let repairLevel = -1;
+  /** Segments to fetch again at `repairLevel`, by sequence number. Prefetched ones are in the browser's cache. */
+  const toRepair = new Map<number, { url: string; isPrefetched: boolean; isFlushed: boolean }>();
+  const prefetches = new AbortController();
+  let repairTimer: ReturnType<typeof setTimeout> | undefined;
   let isDestroyed = false;
   let segments = 0;
   let bytes = 0;
@@ -111,12 +122,13 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     const first = hls.levels[0];
     if (!first) return;
     const aspect = first.width && first.height ? first.width / first.height : 16 / 9;
-    const previousSizeCap = sizeCap;
     sizeCap = pickCapIndex(renditions(), requiredWidth(options.box(), aspect, servedDpr()), options.maxTier);
-    // An element that grew needs more pixels: allow the upgrade, at the price of re-fetching what is buffered.
-    if (hasChosenLevel && sizeCap > previousSizeCap && sizeCap > upgradeCeiling) upgradeCeiling = sizeCap;
-    hls.autoLevelCapping = Math.min(sizeCap, upgradeCeiling);
+    hls.autoLevelCapping = sizeCap;
   };
+
+  /** Highest level up to `ceiling` whose bitrate fits in the headroom of `rate`, or -1. */
+  const affordableLevel = (rate: number, ceiling: number): number =>
+    hls.levels.reduce((best, level, index) => (index <= ceiling && level.bitrate <= rate * UPGRADE_HEADROOM ? index : best), -1);
 
   /**
    * The start level on a connection of known speed. -1 lets hls.js take the best rendition the connection
@@ -128,24 +140,18 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   };
 
   /**
-   * Settles the loop's rendition once the first segment has been downloaded and has measured the connection.
-   * Runs before hls.js picks the second segment's level.
-   *
-   * - Started from an estimate: stay at or below the first segment's level.
-   * - Started blind and the connection allows more: switch up for the remaining segments.
+   * After a blind start (no estimate), judges the first segment's download: when the connection allows a better
+   * level, a preload that nothing has played yet starts over there, which costs one segment instead of a repair.
    *
    * @param firstLevel - Level of the first downloaded segment
-   * @param measuredBandwidth - Bits per second that segment arrived at
+   * @param rate - Bits per second that segment arrived at, or null when it came from the browser's cache
    */
-  const chooseLoopLevel = (firstLevel: number, measuredBandwidth: number): void => {
+  const chooseLoopLevel = (firstLevel: number, rate: number | null): void => {
     hasChosenLevel = true;
-    // A loop that isn't kept whole is re-fetched as it plays anyway, so quality may follow the connection freely.
-    if (!keepsLoop) return;
+    if (!keepsLoop || knownBandwidth !== null || rate === null) return;
     // hls.js updates its own estimate only after this point, so judge from the segment's own download.
-    const affordable = hls.levels.reduce((best, level, index) => (index <= sizeCap && level.bitrate <= measuredBandwidth * UPGRADE_HEADROOM ? index : best), -1);
-    upgradeCeiling = knownBandwidth === null ? Math.max(affordable, firstLevel) : firstLevel;
-    hls.autoLevelCapping = Math.min(sizeCap, upgradeCeiling);
-    isRestartPending = upgradeCeiling > firstLevel;
+    const affordable = affordableLevel(rate, sizeCap);
+    if (affordable > firstLevel) pendingRestartLevel = affordable;
   };
 
   /**
@@ -155,12 +161,12 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
    * @returns True when the restart began
    */
   const restartPreloadAtCeiling = (): boolean => {
-    if (!isRestartPending) return false;
-    isRestartPending = false;
-    if (isPlaying || !video.paused || video.played.length) return false;
-    events.log(`connection allows level ${upgradeCeiling}; restarting the preload there`);
-    restartLevel = upgradeCeiling;
-    levelOfSegment.clear();
+    const level = pendingRestartLevel;
+    pendingRestartLevel = null;
+    if (level === null || isPlaying || !video.paused || video.played.length) return false;
+    events.log(`connection allows level ${level}; restarting the preload there`);
+    restartLevel = level;
+    bufferedSegments.clear();
     // Setting currentLevel drops the buffer and reloads at that level.
     hls.currentLevel = restartLevel;
     return true;
@@ -185,16 +191,97 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
   };
 
   /**
-   * True when hls.js may still want to re-fetch part of the loop: outside Chromium, it replaces a lower-quality
-   * opening segment after an upgrade, which needs the loader. Chromium keeps the mixed loop (see isChromium).
+   * The level a mixed loop is repaired up to: the highest one in the loop, within the size cap, that the latest
+   * network downloads all sustain. -1 when nothing came from the network: a loop from the browser's cache is free.
    */
-  const isRepairPending = (): boolean => !isChromium() && new Set(levelOfSegment.values()).size > 1;
+  const repairTarget = (): number => {
+    if (!rates.length) return -1;
+    const highest = Math.max(...[...bufferedSegments.values()].map(({ level }) => level));
+    return affordableLevel(Math.min(...rates), Math.min(sizeCap, highest));
+  };
 
-  /** A looping video that is complete in memory needs no loader: stopping it guarantees zero further requests. */
+  /**
+   * Once the first pass is in: plans the loop's one repair. Each segment below the target is downloaded into the
+   * browser's cache first, then dropped from the buffer, so hls.js fills the hole from the cache in milliseconds.
+   */
+  const startRepair = (): void => {
+    repairState = 'done';
+    const target = repairTarget();
+    const details = hls.levels[target]?.details;
+    if (!details) return;
+    for (const [sn, { level }] of bufferedSegments) {
+      const fragment = details.fragments[sn - details.startSN];
+      if (level < target && fragment) toRepair.set(sn, { url: fragment.url, isPrefetched: false, isFlushed: false });
+    }
+    if (!toRepair.size) return;
+    repairState = 'running';
+    repairLevel = target;
+    events.log(`repairing ${toRepair.size} segment(s) of the loop at level ${target}`);
+    // Whatever hls.js loads from now on, refills included, comes at the target level.
+    hls.loadLevel = target;
+    // A repair that can't finish (a segment never comes back) must not keep the loader running for good.
+    repairTimer = setTimeout(() => endRepair('repair took too long, given up'), (video.duration * 2 + 30) * 1000);
+    void prefetchRepairs();
+  };
+
+  const prefetchRepairs = async (): Promise<void> => {
+    for (const item of toRepair.values()) {
+      try {
+        const response = await fetch(item.url, { signal: prefetches.signal });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        await response.arrayBuffer();
+      } catch (error) {
+        if (!isDestroyed) endRepair(`prefetch failed (${error instanceof Error ? error.message : String(error)}), repair given up`);
+        return;
+      }
+      if (repairState !== 'running') return;
+      item.isPrefetched = true;
+      flushDueRepairs();
+    }
+  };
+
+  /** Drops prefetched segments from the buffer, except the one playing or about to. hls.js then loads them again. */
+  const flushDueRepairs = (): void => {
+    if (repairState !== 'running') return;
+    const time = video.currentTime;
+    for (const [sn, item] of toRepair) {
+      const segment = bufferedSegments.get(sn);
+      if (!item.isPrefetched || item.isFlushed || !segment) continue;
+      if (time >= segment.start - REPAIR_LEAD_SECONDS && time < segment.end) continue;
+      item.isFlushed = true;
+      if (isChromium()) {
+        // Chromium drops frames where a segment is appended before one it already holds (crbug 336839131), and
+        // skips them at every pass. So there everything from this segment on goes, in order, mostly from the cache.
+        for (const [other, { start }] of bufferedSegments) if (start >= segment.start && toRepair.has(other)) toRepair.get(other)!.isFlushed = true;
+        hls.trigger(Hls.Events.BUFFER_FLUSHING, { startOffset: segment.start, endOffset: Number.POSITIVE_INFINITY, type: null });
+        return;
+      }
+      hls.trigger(Hls.Events.BUFFER_FLUSHING, { startOffset: segment.start + FLUSH_INSET_SECONDS, endOffset: segment.end - FLUSH_INSET_SECONDS, type: null });
+    }
+  };
+
+  const endRepair = (reason: string): void => {
+    if (repairState !== 'running') return;
+    repairState = 'done';
+    clearTimeout(repairTimer);
+    events.log(reason);
+    stopLoaderWhenComplete();
+  };
+
+  /**
+   * A looping video that is complete in memory needs no loader: stopping it guarantees zero further requests. The
+   * first time the loop is complete, its one repair runs first.
+   */
   const stopLoaderWhenComplete = (): void => {
-    if (!keepsLoop || isLoaderStopped || !hasReachedEnd || isRepairPending() || !isFullyBuffered(video.buffered, video.duration)) return;
+    if (!keepsLoop || isLoaderStopped || !hasReachedEnd || !isFullyBuffered(video.buffered, video.duration)) return;
+    // hls.js can report the end of the stream before the last segment's own event.
+    if (repairState === 'waiting' && bufferedSegments.size < segmentCount) return;
+    if (repairState === 'waiting') startRepair();
+    if (repairState === 'running') return;
     isLoaderStopped = true;
     hls.stopLoad();
+    // Back to automatic quality, for a restart after an eviction.
+    if (!hls.autoLevelEnabled) hls.loadLevel = -1;
     events.log('loop fully buffered, loader stopped');
   };
 
@@ -230,14 +317,14 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
       events.log('recovered error', data.details);
       return;
     }
-    if (data.type === HlsClass.ErrorTypes.MEDIA_ERROR && mediaRecoveries < MAX_MEDIA_RECOVERIES) {
+    if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < MAX_MEDIA_RECOVERIES) {
       mediaRecoveries += 1;
       events.log('media error, recovering', data.details);
       hls.recoverMediaError();
       return;
     }
     // Only a failed or timed-out request may succeed on a retry; a playlist that can't be parsed won't.
-    const isLoadFailure = data.type === HlsClass.ErrorTypes.NETWORK_ERROR && /Load(Error|TimeOut)$/.test(data.details);
+    const isLoadFailure = data.type === Hls.ErrorTypes.NETWORK_ERROR && /Load(Error|TimeOut)$/.test(data.details);
     const status = data.response?.code ?? 0;
     const delay = isLoadFailure ? retryDelay(status, networkRetries, segments > 0) : null;
     if (delay !== null) {
@@ -266,7 +353,7 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     retry();
   };
 
-  hls.on(HlsClass.Events.MANIFEST_PARSED, () => {
+  hls.on(Hls.Events.MANIFEST_PARSED, () => {
     applyCap();
     // With a bandwidth estimate, let hls.js pick the start level from it. Without one, start at the playlist's
     // first rendition (Mux puts a middle one first), limited by the element's size.
@@ -275,28 +362,40 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     startLoadIfReady();
   });
 
-  hls.on(HlsClass.Events.LEVEL_LOADED, (_, data) => {
+  hls.on(Hls.Events.LEVEL_LOADED, (_, data) => {
     const capBitrate = hls.levels[sizeCap]?.bitrate ?? hls.levels[hls.levels.length - 1]?.bitrate ?? 0;
     // A live stream has no end to loop from; keeping its back buffer would grow without bound.
     keepsLoop = options.isLooping && !data.details.live && loopMegabytes(data.details.totalduration, capBitrate) <= options.maxLoopMegabytes;
     hls.config.backBufferLength = keepsLoop ? Infinity : PARTIAL_BACK_BUFFER_SECONDS;
+    segmentCount = data.details.fragments.length;
   });
 
-  hls.on(HlsClass.Events.FRAG_LOADED, (_, data) => {
+  hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
     if (data.frag.type !== 'main' || data.frag.sn === 'initSegment') return;
     segments += 1;
     bytes += data.frag.stats.total;
-    if (!hasChosenLevel) {
-      const { loading, total } = data.frag.stats;
-      chooseLoopLevel(data.frag.level, (total * 8 * 1000) / Math.max(1, loading.end - loading.start));
+    const { loading, total } = data.frag.stats;
+    const rate = isFromCache(data.frag.url, loading.first - loading.start) ? null : (total * 8 * 1000) / Math.max(1, loading.end - loading.start);
+    if (rate !== null) {
+      rates.push(rate);
+      if (rates.length > PROVEN_SAMPLES) rates.shift();
+      isEstimateFresh = true;
     }
+    if (!hasChosenLevel) chooseLoopLevel(data.frag.level, rate);
   });
 
-  hls.on(HlsClass.Events.FRAG_BUFFERED, (_, data) => {
+  hls.on(Hls.Events.FRAG_BUFFERED, (_, data) => {
     if (data.frag.type !== 'main' || data.frag.sn === 'initSegment') return;
     networkRetries = 0;
-    levelOfSegment.set(data.frag.sn, data.frag.level);
-    setBandwidthEstimate(hls.bandwidthEstimate);
+    const { sn, level, start, duration, startPTS, endPTS } = data.frag;
+    bufferedSegments.set(sn, { level, start: startPTS ?? start, end: endPTS ?? start + duration });
+    // Only network downloads say something about the connection; a cached segment would inflate the estimate.
+    if (isEstimateFresh) setBandwidthEstimate(Math.min(...rates));
+    isEstimateFresh = false;
+    if (toRepair.get(sn)?.isFlushed && level === repairLevel) {
+      toRepair.delete(sn);
+      if (!toRepair.size) endRepair('loop repaired');
+    }
     if (restartLevel !== null) {
       // A segment of the old level was already on its way when the restart began; wait for the new one.
       if (data.frag.level !== restartLevel) return;
@@ -314,13 +413,22 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
     stopLoaderWhenComplete();
   });
 
-  hls.on(HlsClass.Events.BUFFER_EOS, () => {
+  hls.on(Hls.Events.BUFFER_EOS, () => {
     hasReachedEnd = true;
     stopLoaderWhenComplete();
   });
-  hls.on(HlsClass.Events.BUFFER_FLUSHING, (_, data) => events.log(`hls.js flushes ${data.type ?? 'all'} buffer from ${data.startOffset} to ${data.endOffset}`));
-  hls.on(HlsClass.Events.ERROR, onError);
+  hls.on(Hls.Events.BUFFER_FLUSHING, (_, data) => events.log(`hls.js flushes ${data.type ?? 'all'} buffer from ${data.startOffset} to ${data.endOffset}`));
+  // A flush can land after the loader stopped (hls.js's own Chromium workaround does): fill the hole before the
+  // playhead reaches it, rather than after a stall.
+  hls.on(Hls.Events.BUFFER_FLUSHED, () => {
+    if (!isLoaderStopped || isFullyBuffered(video.buffered, video.duration)) return;
+    isLoaderStopped = false;
+    events.log('part of the loop was flushed, loader restarted');
+    hls.startLoad(video.currentTime);
+  });
+  hls.on(Hls.Events.ERROR, onError);
   video.addEventListener('waiting', onWaiting);
+  video.addEventListener('timeupdate', flushDueRepairs);
   globalThis.addEventListener('online', onOnline);
   hls.attachMedia(video);
   // The playlist keeps every rendition up to the user's limit; the element's size then narrows it on the client,
@@ -359,7 +467,10 @@ export const createHlsEngine = (HlsClass: HlsStatic, options: EngineOptions, eve
       isDestroyed = true;
       clearTimeout(retryTimer);
       clearInterval(frozenTimer);
+      clearTimeout(repairTimer);
+      prefetches.abort();
       video.removeEventListener('waiting', onWaiting);
+      video.removeEventListener('timeupdate', flushDueRepairs);
       globalThis.removeEventListener('online', onOnline);
       hls.destroy();
     },

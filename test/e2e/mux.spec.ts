@@ -140,14 +140,7 @@ test.describe('@mux', () => {
 
   test('downloads the separate audio track with include-audio', async ({ page }) => {
     const requests = trackRequests(page);
-    const isMicro = process.env.ENGINE === 'micro';
-    const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO, 'include-audio': true, ...(isMicro && { debug: true }) }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
-    if (isMicro) {
-      // The micro engine plays video only: it hands over to the browser's own players, and debug says why.
-      await expect.poll(async () => (await snapshot(page, id)).state, { timeout: 30_000 }).toMatch(/^(playing|error)$/);
-      expect(await shownError(page, id)).toContain('separate audio track');
-      return;
-    }
+    const id = await addVideo(page, { 'playback-id': SEPARATE_AUDIO_VIDEO, 'include-audio': true }, { style: 'width: 640px; aspect-ratio: 16 / 9;' });
     await waitForState(page, id, 'playing', 30_000);
     await waitForTime(page, id, 3);
     const audioPaths = await audioPlaylistPaths(page);

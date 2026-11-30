@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addVideo, openPage, snapshot, trackSegments, waitForState, waitForTime, type SegmentRequest } from './helpers';
 
-// Failure modes that cost billed seconds or freeze a video, found by reviewing the micro engine. Every engine must
-// pass them: run the file with ENGINE=micro, hls.js or native.
+// Failure modes that cost billed seconds or freeze a video. Every engine must pass them: run the file with
+// ENGINE=native too.
 
 const LONG = '/test/fixtures/long45/master.m3u8';
 const GAPS = '/test/fixtures/gap15/master.m3u8';

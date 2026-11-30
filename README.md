@@ -3,7 +3,7 @@
 > [!WARNING]
 > This player is currently in public alpha testing and not yet recommended for production use. If it's helpful, please try it and report any issues you find.
 
-`<background-player>` plays muted, looping background videos from [Mux](https://www.mux.com): heroes, sections and cards. It downloads far less than Mux Player. It loads a video only as the visitor nears it, and plays it only while on screen. It buffers a few seconds and never downloads a loop twice.
+`<background-player>` plays muted, looping background videos from [Mux](https://www.mux.com): heroes, sections and cards. It downloads far less than Mux Player. It loads a video only as the visitor nears it, and plays it only while on screen. It buffers a few seconds and keeps a loop in memory, so later passes download nothing.
 
 Mux doesn't make or endorse this project.
 
@@ -25,6 +25,7 @@ At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run
 
 - **Billed seconds:** every second Mux delivers, watched or not, counts as DatoCMS streaming time. We cut them by loading late, buffering little, pausing off screen and keeping loops in memory.
 - **Megabytes** follow quality. We pick the smallest rendition that fills the box, so the video starts sooner. Up to 1080p, quality doesn't change billing.
+- **Quality** follows the connection during a loop's first pass. If part of the loop came in lower than the connection turned out to sustain, those few seconds are fetched again once, so the whole loop plays at one quality.
 - **Above 1080p**, DatoCMS bills every second three times. So we stop at 1080p unless you set `max-resolution`.
 
 ## Install
@@ -220,21 +221,6 @@ Components take the same options in camelCase, with the types below: `playbackId
 
 The video plays for every visitor by default. Set `respect-reduced-motion` and `respect-save-data` for better accessibility.
 
-## The micro engine
-
-The default engine, hls.js, is stable and well tested. The micro engine is an experimental rewrite for this one use: decorative background videos. It is about 8 kB gzipped against hls.js's 185 kB, so the video starts sooner, most of all on slow connections. It deliberately leaves out what hls.js offers beyond that: live streams, encrypted streams, captions, separate audio tracks (`include-audio`) and codecs other than H.264.
-
-To use it, add one import next to the element's. Every video on the site then plays with the micro engine, and hls.js is never downloaded. There is nothing to set on the tag. With script tags, load `standalone/micro-playback-engine.js` first. If your framework loads the import later than the element's (a layout registers the element, a page imports the engine), players switch to the micro engine when it arrives, but hls.js may have been downloaded by then.
-
-```js
-import 'unofficial-smart-background-player-for-mux';
-import 'unofficial-smart-background-player-for-mux/micro-playback-engine';
-```
-
-Without Media Source Extensions (iPhones before iOS 17.1), either engine becomes the browser's own HLS player.
-
-Feel free to try it, and tell us how it works for you.
-
 ## Properties, methods and events
 
 React's ref is the element. Vue exposes it as `element` on a template ref; Svelte gives it with `bind:element`.
@@ -288,11 +274,11 @@ Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/
 |---|---|---|
 | Comes as | Custom element, React | Custom element, React, Vue, Svelte, Astro |
 | Mux quality levels | Basic, Premium | Basic, Plus, Premium |
-| Script, gzipped | ~4 kB, no dependencies | ~6 kB, plus hls.js (~185 kB) near the first video. ~14 kB in all with the micro engine |
+| Script, gzipped | ~4 kB, no dependencies | ~6 kB, plus hls.js (~185 kB), bundled with the page |
 | Starts loading | At page load, on screen or not | Within two viewports, or at once with `priority` |
 | Plays | Autoplay: Chromium pauses it off screen, Firefox and WebKit don't | Only while half on screen, in a visible tab |
 | Buffers ahead | 15 s. Where it plays off screen, the whole loop | 10 s while playing; little while paused |
-| Quality | One rendition: the highest within `max-resolution` | The smallest that fills the box, up to 1080p by default |
+| Quality | One rendition: the highest within `max-resolution` | The smallest that fills the box, up to 1080p by default, as far as the connection sustains it |
 | Poster | Add your own `<img>` | Mux's first frame |
 | Audio track | Skipped unless `audio` | Skipped unless `include-audio` |
 | Sound, Mux Data | Yes | No |

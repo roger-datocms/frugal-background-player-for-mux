@@ -1,5 +1,7 @@
 # A loop stays in one rendition and in memory
 
+Superseded on 2026-11-25 by [A kept loop converges once to the best proven quality](2026-11-25-a-kept-loop-converges-once-to-the-best-proven-quality.md).
+
 ## Context
 
 hls.js normally adapts quality as it plays: it switches renditions whenever its bandwidth estimate changes. A

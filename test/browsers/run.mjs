@@ -7,7 +7,7 @@
 //   node test/browsers/run.mjs --browser firefox [--headed] Firefox on macOS (headless unless --headed)
 //   node test/browsers/run.mjs --android                    Chrome on a running Android emulator or device
 //   node test/browsers/run.mjs --android --browser firefox  Firefox on a running Android emulator or device
-//   add --engine micro                                      to check the micro engine instead of the default one
+//   add --engine native                                     to force the browser's own HLS player
 //
 // One-time setup for Safari: `sudo safaridriver --enable` in Terminal, then Safari → Settings → Developer → Allow
 // remote automation. --ios also needs Xcode with an iOS Simulator runtime. Keep the Safari window visible while it
@@ -149,9 +149,9 @@ try {
       [attributes, top, ENGINE],
     );
 
-  await call('POST', `${base}/url`, { url: `http://localhost:${PORT}/test/pages/${ENGINE === 'micro' ? 'micro' : 'blank'}.html` });
+  await call('POST', `${base}/url`, { url: `http://localhost:${PORT}/test/pages/blank.html` });
   await wait(1500);
-  if (ENGINE && ENGINE !== 'micro') await run('globalThis.BACKGROUND_PLAYER_TEST = { engine: arguments[0] };', [ENGINE]);
+  if (ENGINE) await run('globalThis.BACKGROUND_PLAYER_TEST = { engine: arguments[0] };', [ENGINE]);
   const viewport = await run('return { height: innerHeight, isHidden: document.hidden, mediaSource: "MediaSource" in window ? "MediaSource" : "ManagedMediaSource" in window ? "ManagedMediaSource" : "none" };');
   console.log(`Viewport ${viewport.height} px high, ${viewport.mediaSource}${viewport.isHidden ? ', WINDOW HIDDEN: playback checks may fail' : ''}\n`);
 

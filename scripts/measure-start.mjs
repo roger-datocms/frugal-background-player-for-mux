@@ -1,8 +1,8 @@
-// Measures how soon a hero video starts with each engine, from navigation to the first frame and to playback. The
-// page holds one `priority` hero; the browser cache is off, so every run downloads the element, its engine, the
-// playlists and the first segment again. Runs alternate between engines, so both see the same network.
+// Measures how soon a hero video starts, from navigation to the first frame and to playback. The page holds one
+// `priority` hero; the browser cache is off, so every run downloads the element, hls.js, the playlists and the first
+// segment again.
 // Chromium only: it needs DevTools network and CPU throttling.
-//   npm run measure-start                       7 runs per engine and profile
+//   npm run measure-start                       7 runs per profile
 //   npm run measure-start -- --runs 15          more runs
 //   npm run measure-start -- --id <playback-id>  another public Mux video
 import { chromium } from '@playwright/test';
@@ -15,7 +15,7 @@ const valueOf = (flag) => {
 const RUNS = Number(valueOf('--runs') ?? 7);
 const PLAYBACK_ID = valueOf('--id') ?? VIDEOS.loop;
 const ORIGIN = 'http://localhost:4173';
-const ENGINES = ['hls.js', 'micro'];
+const ENGINES = ['hls.js'];
 /** Chrome DevTools presets, and a CPU slowdown like a mid-range phone's. */
 const PROFILES = [
   { name: 'Fast 4G, 4× CPU slowdown', latency: 60, megabits: 9, cpu: 4 },
@@ -28,7 +28,6 @@ const pageHtml = (engine) => `<!doctype html>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <style>html, body { margin: 0; } background-player { display: block; width: 100vw; height: 100vh; }</style>
-    ${engine === 'micro' ? '<script type="module" src="/dist/standalone/micro-playback-engine.js"></script>' : ''}
     <script type="module" src="/dist/standalone/background-player.js"></script>
   </head>
   <body>

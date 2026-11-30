@@ -19,6 +19,13 @@ export const UNLIMITED_ESTIMATE = 10_000_000;
 /** A rendition is affordable when its bitrate fits in this share of the measured bandwidth (hls.js's own factor). */
 export const UPGRADE_HEADROOM = 0.7;
 /**
+ * A segment whose first byte arrives this soon came from the browser's cache: a CDN takes tens of milliseconds. Such a
+ * download says nothing about the network, so it never counts as a bandwidth sample.
+ */
+export const CACHED_FIRST_BYTE_MS = 10;
+/** How many of the latest network downloads must sustain a rendition before a kept loop is repaired up to it. */
+export const PROVEN_SAMPLES = 3;
+/**
  * Delays before retrying a failed request while no media has arrived yet. Short, because the browser's own players
  * may succeed where an engine can't (a blocked request, a proxy), so they get their turn soon.
  */

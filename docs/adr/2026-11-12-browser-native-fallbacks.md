@@ -1,5 +1,8 @@
 # Failed engines fall back to the browser's own players; `debug` only adds information
 
+Amended 2026-11-25: hls.js is now the only streaming engine ([decision](2026-11-25-hls-js-is-the-only-engine-bundled-with-the-element.md)), so
+the micro engine's mentions below are history.
+
 Amended 2026-11-24: `hide-error-message` turns the message on the element off. It shows by default. The `error`
 and `debug` events fire either way.
 

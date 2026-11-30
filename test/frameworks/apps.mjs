@@ -5,8 +5,6 @@
  * @typedef {object} App
  * @property {string} label
  * @property {Record<string, string>} pages - Home page path → variant (`tag` writes the tag, `wrapper` uses the component)
- * @property {string} micro - A page that imports the micro engine
- * @property {boolean} [isMicroLate] - The element is registered app-wide, so the page's micro import runs after it
  * @property {number} port - Production server; the dev server takes the next port
  * @property {string[] | null} build - Null for an app without a build step
  * @property {(port: number) => string[]} start
@@ -20,7 +18,6 @@ export const APPS = {
   html: {
     label: 'Plain HTML',
     pages: { '/test/frameworks/html/index.html': 'tag' },
-    micro: '/test/frameworks/html/micro.html',
     port: 4310,
     build: null,
     // The repository's static test server; the page loads dist/standalone.
@@ -30,7 +27,6 @@ export const APPS = {
   next: {
     label: 'Next.js',
     pages: { '/': 'tag', '/wrapper': 'wrapper' },
-    micro: '/micro',
     port: 4311,
     build: ['npx', 'next', 'build'],
     start: (port) => ['npx', 'next', 'start', '-p', String(port)],
@@ -39,8 +35,6 @@ export const APPS = {
   nuxt: {
     label: 'Nuxt',
     pages: { '/': 'tag', '/wrapper': 'wrapper' },
-    micro: '/micro',
-    isMicroLate: true,
     port: 4313,
     build: ['npx', 'nuxt', 'build'],
     start: () => ['node', '.output/server/index.mjs'],
@@ -49,8 +43,6 @@ export const APPS = {
   sveltekit: {
     label: 'SvelteKit',
     pages: { '/': 'tag', '/wrapper': 'wrapper' },
-    micro: '/micro',
-    isMicroLate: true,
     port: 4315,
     build: ['npx', 'vite', 'build'],
     start: () => ['node', 'build'],
@@ -59,7 +51,6 @@ export const APPS = {
   astro: {
     label: 'Astro',
     pages: { '/': 'tag', '/wrapper': 'wrapper' },
-    micro: '/micro',
     port: 4317,
     build: ['npx', 'astro', 'build'],
     start: (port) => ['npx', 'astro', 'preview', '--port', String(port)],

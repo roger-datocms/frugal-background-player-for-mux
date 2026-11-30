@@ -11,8 +11,8 @@ With thanks to the projects this one builds on:
 
 - Mux (https://www.mux.com) hosts and streams the videos. Mux Player is the reference we measure against.
 
-- Mux Background Video (https://github.com/muxinc/mux-background-video), by Mux, under the MIT License. It showed
-  how small a background video engine can be. Our browser tests also play a public test video from its test suite.
+- Mux Background Video (https://github.com/muxinc/mux-background-video), by Mux, under the MIT License. Our browser
+  tests play a public test video from its test suite.
 
 - The demo video's hero footage is from Sintel, (c) Blender Foundation | durian.blender.org, under the Creative
   Commons Attribution 3.0 licence.

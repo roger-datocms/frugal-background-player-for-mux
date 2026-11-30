@@ -53,7 +53,7 @@ export type ErrorDetail = { reason: string };
 export type DebugDetail = {
   type: 'fallback' | 'failure';
   reason: string;
-  engine: 'micro' | 'hls.js' | 'native' | 'mp4';
+  engine: 'hls.js' | 'native' | 'mp4';
   nextEngine: 'native' | 'mp4' | null;
 };
 

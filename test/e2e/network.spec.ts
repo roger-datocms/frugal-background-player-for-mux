@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { addVideo, FIXTURES, openPage, snapshot, waitForState, waitForTime } from './helpers';
 
 // What an engine does when a request fails (engines/policy.ts `retryDelay`). It matches Mux Player's handling of
-// hls.js errors, and applies to hls.js and the micro engine alike. Native HLS hides the status of a failed request.
+// hls.js errors. Native HLS hides the status of a failed request.
 test.beforeEach(() => test.skip(process.env.ENGINE === 'native', 'the browser handles the network in native HLS'));
 
 const LONG = '/test/fixtures/long45/master.m3u8';

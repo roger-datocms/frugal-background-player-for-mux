@@ -1,5 +1,7 @@
 # One engine per element; the micro engine is an opt-in experiment
 
+Superseded on 2026-11-25 by [hls.js is the only streaming engine, bundled with the element](2026-11-25-hls-js-is-the-only-engine-bundled-with-the-element.md).
+
 Amended 2026-11-12: a failed engine now falls back to the browser's own players, never to another streaming engine.
 See `2026-11-12-browser-native-fallbacks.md`.
 
