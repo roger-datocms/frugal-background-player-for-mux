@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addVideo, FIXTURES, openPage, scrollTo, snapshot, trackErrors, waitForState } from './helpers';
+import { addVideo, FIXTURES, openPage, scrollTo, snapshot, trackErrors, waitForPreload, waitForState } from './helpers';
 
 // Runs only in the phone projects (see playwright.config.ts): a Pixel 7 in Chromium and an iPhone 15 in WebKit.
 // These are desktop browser engines with a phone's screen, pixel density, touch input and user agent, not phones.
@@ -37,7 +37,7 @@ test('a portrait video covers a portrait screen', async ({ page }) => {
 test('preloads below the fold, plays when scrolled to, pauses when scrolled away', async ({ page }) => {
   const top = Math.round((await page.evaluate(() => innerHeight)) * 2.5);
   const id = await addVideo(page, { src: FIXTURES.loop30 }, { top, style: 'width: 100vw; aspect-ratio: 16 / 9;' });
-  await waitForState(page, id, 'paused');
+  await waitForPreload(page, id);
   expect((await snapshot(page, id)).currentTime).toBeLessThan(0.2);
   await scrollTo(page, top - 100);
   await waitForState(page, id, 'playing');

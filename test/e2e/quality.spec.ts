@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addVideo, cacheable, deliveries, FIXTURES, openPage, scrollTo, snapshot, trackLongestStall, trackSegments, VIEWPORT_HEIGHT, waitForState, waitForTime, type SegmentRequest } from './helpers';
+import { addVideo, cacheable, deliveries, FIXTURES, openPage, scrollTo, snapshot, trackLongestStall, trackSegments, VIEWPORT_HEIGHT, waitForPreload, waitForState, waitForTime, type SegmentRequest } from './helpers';
 
 /** `v0` is the lowest rendition of every fixture. */
 const renditionsOf = (segments: { rendition: string }[]): string[] => [...new Set(segments.map((segment) => segment.rendition))];
@@ -57,7 +57,7 @@ test('on a moderate connection, an off-screen preload takes the rendition the bo
   await openPage(page, { bandwidth: 2_000_000 });
   const segments = trackSegments(page);
   const id = await addVideo(page, { src: FIXTURES.loop30 }, { top: VIEWPORT_HEIGHT * 2, style: 'width: 1200px; height: 675px;' });
-  await waitForState(page, id, 'paused');
+  await waitForPreload(page, id);
   const { stats } = await snapshot(page, id);
   test.skip(stats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
   await expect.poll(() => segments.length).toBeGreaterThan(0);
@@ -69,7 +69,7 @@ test('with an unknown connection, restarts a preload at the better rendition bef
   const segments = trackSegments(page);
   const top = VIEWPORT_HEIGHT * 2;
   const id = await addVideo(page, { src: FIXTURES.loop30 }, { top, style: 'width: 1200px; height: 675px;' });
-  await waitForState(page, id, 'paused');
+  await waitForPreload(page, id);
   const { stats } = await snapshot(page, id);
   test.skip(stats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
   expect(stats!.initialEstimate).toBeNull();

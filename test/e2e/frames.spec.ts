@@ -1,5 +1,5 @@
 import { expect, test, type Frame, type Page } from '@playwright/test';
-import { addVideo, FIXTURES, openPage, scrollTo, snapshot, waitForState } from './helpers';
+import { addVideo, FIXTURES, openPage, scrollTo, snapshot, waitForPreload, waitForState } from './helpers';
 
 const FRAME_HEIGHT = 400;
 
@@ -38,7 +38,7 @@ for (const kind of ['same-origin', 'cross-origin'] as const) {
     // Five frame heights below the edge: outside it.
     const far = await addVideo(frame, { src: FIXTURES.loop30 }, { top: FRAME_HEIGHT * 6 });
 
-    await waitForState(frame, near, 'paused');
+    await waitForPreload(frame, near);
     expect(await snapshot(frame, far)).toMatchObject({ state: 'idle', hasVideo: false });
 
     await scrollTo(frame, FRAME_HEIGHT * 2 - 20);
@@ -62,7 +62,7 @@ test('in a frame as tall as its content, the zones follow the page viewport', as
 
   // 1.5 page viewports away: inside the mount margin, still invisible.
   await scrollTo(page, 3600 - 720 * 2.5);
-  await waitForState(frame, id, 'paused');
+  await waitForPreload(frame, id);
 
   await scrollTo(page, 3600 - 100);
   await waitForState(frame, id, 'playing');

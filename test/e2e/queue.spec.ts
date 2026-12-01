@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addVideo, FIXTURES, openPage, scrollTo, snapshot, VIEWPORT_HEIGHT, waitForState } from './helpers';
+import { addVideo, FIXTURES, openPage, scrollTo, snapshot, VIEWPORT_HEIGHT, waitForPreload, waitForState } from './helpers';
 
 test('off-screen players preload one at a time, nearest first; a visible player skips the queue', async ({ page }) => {
   await openPage(page);
@@ -13,7 +13,7 @@ test('off-screen players preload one at a time, nearest first; a visible player 
   const first = await addVideo(page, { src: slow(FIXTURES.loop10Cmaf) }, { top: VIEWPORT_HEIGHT * 2, style: 'width: 200px; height: 112px;' });
   const farther = await addVideo(page, { src: slow(FIXTURES.portrait10) }, { top: VIEWPORT_HEIGHT * 2.4, style: 'width: 150px; height: 267px;' });
   const nearer = await addVideo(page, { src: slow(FIXTURES.loop30) }, { top: VIEWPORT_HEIGHT * 1.5, style: 'width: 200px; height: 112px;' });
-  for (const id of [first, nearer, farther]) await waitForState(page, id, 'paused', 40_000);
+  for (const id of [first, nearer, farther]) await waitForPreload(page, id, 40_000);
   const engine = (await snapshot(page, nearer)).stats?.engine;
   test.skip(engine === 'native', 'native HLS preloads nothing');
 

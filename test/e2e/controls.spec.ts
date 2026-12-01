@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addVideo, FIXTURES, openPage, scrollTo, snapshot, trackErrors, trackRequests, trackSegments, VIEWPORT_HEIGHT, waitForState, waitForTime } from './helpers';
+import { addVideo, FIXTURES, openPage, scrollTo, snapshot, trackErrors, trackRequests, trackSegments, VIEWPORT_HEIGHT, waitForPreload, waitForState, waitForTime } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await openPage(page);
@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
 
 test('the paused attribute and play()/pause() hold and resume playback', async ({ page }) => {
   const id = await addVideo(page, { src: FIXTURES.loop30, paused: true });
-  await waitForState(page, id, 'paused');
+  await waitForPreload(page, id);
   await page.waitForTimeout(1500);
   expect((await snapshot(page, id)).currentTime).toBe(0);
 
@@ -22,7 +22,8 @@ test('the paused attribute and play()/pause() hold and resume playback', async (
   await page.waitForTimeout(1500);
   const frozen = await snapshot(page, id);
   expect(frozen.currentTime).toBe(frozenAt);
-  expect(frozen.events).toEqual(['loading', 'paused', 'loading', 'playing', 'paused']);
+  // The native engine shows no first frame before playing, so it goes from loading to playing.
+  expect(frozen.events).toEqual(frozen.stats?.engine === 'native' ? ['loading', 'playing', 'paused'] : ['loading', 'paused', 'loading', 'playing', 'paused']);
 });
 
 test('treats paused="false" as not paused, as frameworks write it', async ({ page }) => {
@@ -78,7 +79,7 @@ test('reports blocked autoplay, and starts on the next tap', async ({ page }) =>
   await waitForState(page, id, 'blocked');
   // Pausing while blocked is a plain pause, not a block.
   await page.evaluate((id) => document.getElementById(id)!.setAttribute('paused', ''), id);
-  await waitForState(page, id, 'paused');
+  await waitForPreload(page, id);
   await page.evaluate((id) => document.getElementById(id)!.removeAttribute('paused'), id);
   await waitForState(page, id, 'blocked');
   const playButton = page.locator(`#${id}`).getByRole('button', { name: 'Play video' });
@@ -166,7 +167,13 @@ test('keeps its player and its buffer when moved in the DOM', async ({ page }) =
   const requests = trackRequests(page);
   const id = await addVideo(page, { src: FIXTURES.loop10Cmaf });
   await waitForState(page, id, 'playing');
-  await expect.poll(async () => (await snapshot(page, id)).stats?.isFullyBuffered ?? (await snapshot(page, id)).currentTime > 2).toBeTruthy();
+  await expect
+    .poll(async () => {
+      const { stats, currentTime } = await snapshot(page, id);
+      // The native engine never reports a complete loop: the browser decides what it buffers.
+      return stats?.engine === 'native' ? currentTime > 2 : stats?.isFullyBuffered;
+    })
+    .toBeTruthy();
   const requestsBefore = requests.length;
   const isSameVideo = await page.evaluate((id) => {
     const element = document.getElementById(id) as HTMLElement & { video: HTMLVideoElement };
@@ -220,7 +227,7 @@ test('honors a custom play threshold', async ({ page }) => {
   const strict = await addVideo(page, { src: FIXTURES.loop30 }, { top });
   const lenient = await addVideo(page, { src: FIXTURES.loop10Cmaf, 'play-threshold': 0.2 }, { top, style: 'left: 660px; width: 600px; height: 360px;' });
   await waitForState(page, lenient, 'playing');
-  await waitForState(page, strict, 'paused');
+  await waitForPreload(page, strict);
 });
 
 test('exposes CSS custom states where the browser supports them', async ({ page }) => {

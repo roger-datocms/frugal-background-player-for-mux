@@ -57,6 +57,7 @@ test('rides out a two-second network outage without an error or a second downloa
   const { events, state } = await snapshot(page, id);
   expect(events.filter((event) => event.startsWith('error: '))).toEqual([]);
   expect(state).toBe('playing');
+  test.fixme((await snapshot(page, id)).stats?.engine === 'native', 'Safari\'s own player decides its retries, and may download a segment twice');
   // Requests the outage aborted repeat; nothing that arrived is downloaded again.
   const arrived = segments.filter(({ index }) => index <= 2);
   expect([...countsOf(arrived).values()].every((count) => count === 1)).toBe(true);

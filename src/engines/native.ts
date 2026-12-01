@@ -45,6 +45,8 @@ export const createNativeEngine = (options: EngineOptions, events: EngineEvents)
     video.src = url;
   };
 
+  // Anything more, and Safari downloads the whole video for players nobody scrolls to.
+  // Why: docs/adr/2026-12-01-native-hls-preloads-metadata-only.md
   video.preload = 'metadata';
   video.addEventListener('loadeddata', onLoadedData);
   video.addEventListener('error', onError);

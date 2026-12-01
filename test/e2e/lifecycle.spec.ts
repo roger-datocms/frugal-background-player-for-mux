@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addVideo, FIXTURES, openPage, scrollTo, snapshot, trackErrors, trackRequests, trackSegments, VIEWPORT_HEIGHT, waitForState, waitForTime } from './helpers';
+import { addVideo, FIXTURES, openPage, scrollTo, snapshot, trackErrors, trackRequests, trackSegments, VIEWPORT_HEIGHT, waitForPreload, waitForState, waitForTime } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await openPage(page);
@@ -19,7 +19,7 @@ test('stays unloaded far from the viewport, preloads one segment when near, play
 
   // 1.5 viewports away: inside the mount margin, still invisible.
   await scrollTo(page, top - VIEWPORT_HEIGHT * 2.5);
-  await waitForState(page, id, 'paused');
+  await waitForPreload(page, id);
   await page.waitForTimeout(2500);
   const preloaded = await snapshot(page, id);
   expect(preloaded.paused).toBe(true);

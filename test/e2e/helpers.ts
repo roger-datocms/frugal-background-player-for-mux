@@ -191,6 +191,22 @@ export const waitForState = async (page: Scope, id: string, state: string, timeo
   await expect.poll(async () => (await snapshot(page, id)).state, { timeout, message: `#${id} should become ${state}` }).toBe(state);
 };
 
+/**
+ * Waits until a video that isn't playing has preloaded: `paused`, with its first frame. The native engine preloads
+ * metadata only, so there it stays `loading`. Why: docs/adr/2026-12-01-native-hls-preloads-metadata-only.md
+ */
+export const waitForPreload = async (page: Scope, id: string, timeout = 20_000): Promise<void> => {
+  await expect
+    .poll(
+      async () => {
+        const { state, stats } = await snapshot(page, id);
+        return state === 'paused' || (stats?.engine === 'native' && state === 'loading');
+      },
+      { timeout, message: `#${id} should preload` },
+    )
+    .toBe(true);
+};
+
 /** Waits until the playhead has moved past `seconds`. */
 export const waitForTime = async (page: Scope, id: string, seconds: number, timeout = 30_000): Promise<void> => {
   await expect.poll(async () => (await snapshot(page, id)).currentTime, { timeout }).toBeGreaterThan(seconds);
