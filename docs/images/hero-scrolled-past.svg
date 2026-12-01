@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 304" width="880" height="304" role="img" aria-labelledby="title desc">
-  <title id="title">A 62-second hero the visitor scrolls past after 8 seconds: 62 billed seconds with Mux Player, 15 with frugal-background-player</title>
-  <desc id="desc">Two rows of thirteen blocks, one per 5-second segment of a 62-second video, over an axis of the position in the video from 0 to 60 seconds. For Mux Player with the DatoCMS defaults, all thirteen are filled: the whole video was delivered, 62 seconds billed and 20.9 megabytes. For frugal-background-player, only the first three are filled, up to 15 seconds: 15 seconds billed and 5.4 megabytes; the other ten were never requested.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 390" width="880" height="390" role="img" aria-labelledby="title desc">
+  <title id="title">A 62-second hero the visitor scrolls past after 8 seconds: 15 billed seconds with frugal-background-player, 62 with Mux Player</title>
+  <desc id="desc">Two rows of thirteen blocks, one per 5-second segment of a 62-second video, over an axis of the position in the video from 0 to 60 seconds. For frugal-background-player, on top, only the first three are filled, up to 15 seconds: 15 seconds billed and 5.4 megabytes; the other ten were never requested. For Mux Player with the DatoCMS defaults, below, all thirteen are filled: the whole video was delivered, 62 seconds billed and 20.9 megabytes. A third row, for Mux Background Video, has no blocks: it cannot play this video, because DatoCMS videos are Mux Plus and it plays only Basic and Premium.</desc>
   <style>
     .card { fill: #ffffff; stroke: #d1d9e0; }
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #1f2328; }
@@ -12,11 +12,14 @@
     .mux { fill: #0c64bc; }
     .mux-soft { fill: #0c64bc; fill-opacity: 0.35; }
     .ours { fill: #ff593d; }
+    .hatch { fill: url(#hatch); }
+    .hatch-line { stroke: #0c64bc; stroke-width: 3; }
+    .outline { fill: none; stroke: #8c959f; stroke-width: 1.5; }
     .empty { fill: none; stroke: #8c959f; stroke-width: 1.5; stroke-dasharray: 4 4; }
     .idle { stroke: #8c959f; stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
     .rule { stroke: #d1d9e0; stroke-width: 1; }
     .tick { stroke: #8c959f; stroke-width: 1; }
-    .frame { fill: #ffffff; stroke: #1f2328; stroke-width: 2; }
+    .frame { fill: none; stroke: #1f2328; stroke-width: 2; }
     .page { fill: none; stroke: #8c959f; stroke-width: 1; stroke-dasharray: 3 3; }
     .zone { fill: #59636e; fill-opacity: 0.1; }
     .video { fill: #59636e; }
@@ -26,65 +29,76 @@
       text { fill: #f0f6fc; }
       .small { fill: #9198a1; }
       .mux, .mux-soft { fill: #0482ff; }
+      .hatch-line { stroke: #0482ff; }
+      .outline { stroke: #656c76; }
       .ours { fill: #ff7751; }
       .empty, .idle, .tick { stroke: #656c76; }
       .rule { stroke: #3d444d; }
-      .frame { fill: #161b22; stroke: #f0f6fc; }
+      .frame { stroke: #f0f6fc; }
       .page { stroke: #656c76; }
       .zone { fill: #9198a1; fill-opacity: 0.14; }
       .video { fill: #9198a1; }
       .glyph { fill: #161b22; }
     }
   </style>
-  <rect class="card" x="0.5" y="0.5" width="879" height="303" rx="10"/>
+  <defs>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line class="hatch-line" x1="1.5" y1="0" x2="1.5" y2="6"/>
+    </pattern>
+  </defs>
+  <rect class="card" x="0.5" y="0.5" width="879" height="389" rx="10"/>
   <text class="title" x="32" y="40">A 62-second looping hero. The visitor scrolls on after 8 seconds.</text>
 
-  <text class="lane" x="32" y="84">Mux Player, DatoCMS defaults</text>
-  <text class="value" x="848" y="84" text-anchor="end">62 s billed · 20.9 MB</text>
-  <rect class="mux" x="33" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="98.7" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="164.4" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="230.2" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="295.9" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="361.6" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="427.3" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="493.1" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="558.8" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="624.5" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="690.2" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="755.9" y="96" width="63.7" height="34" rx="4"/>
-  <rect class="mux" x="821.7" y="96" width="25.3" height="34" rx="4"/>
+  <text class="lane" x="32" y="84">&lt;frugal-background-player&gt;</text>
+  <text class="value" x="848" y="84" text-anchor="end">15 s billed · 9.0 MB</text>
+  <rect class="ours" x="33" y="96" width="63.7" height="34" rx="4"/>
+  <rect class="ours" x="98.7" y="96" width="63.7" height="34" rx="4"/>
+  <rect class="ours" x="164.4" y="96" width="63.7" height="34" rx="4"/>
+  <rect class="empty" x="230.95" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="296.65" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="362.35" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="428.05" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="493.85" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="559.55" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="625.25" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="690.95" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="756.65" y="96.75" width="62.2" height="32.5" rx="4"/>
+  <rect class="empty" x="822.45" y="96.75" width="23.8" height="32.5" rx="4"/>
 
-  <text class="lane" x="32" y="170">&lt;frugal-background-player&gt;</text>
-  <text class="value" x="848" y="170" text-anchor="end">15 s billed · 5.4 MB</text>
-  <rect class="ours" x="33" y="182" width="63.7" height="34" rx="4"/>
-  <rect class="ours" x="98.7" y="182" width="63.7" height="34" rx="4"/>
-  <rect class="ours" x="164.4" y="182" width="63.7" height="34" rx="4"/>
-  <rect class="empty" x="230.95" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="296.65" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="362.35" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="428.05" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="493.85" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="559.55" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="625.25" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="690.95" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="756.65" y="182.75" width="62.2" height="32.5" rx="4"/>
-  <rect class="empty" x="822.45" y="182.75" width="23.8" height="32.5" rx="4"/>
+  <text class="lane" x="32" y="170">Mux Player, DatoCMS defaults</text>
+  <text class="value" x="848" y="170" text-anchor="end">62 s billed · 20.9 MB</text>
+  <rect class="mux" x="33" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="98.7" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="164.4" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="230.2" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="295.9" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="361.6" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="427.3" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="493.1" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="558.8" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="624.5" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="690.2" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="755.9" y="182" width="63.7" height="34" rx="4"/>
+  <rect class="mux" x="821.7" y="182" width="25.3" height="34" rx="4"/>
 
-  <line class="tick" x1="32" y1="238" x2="848" y2="238"/>
-  <line class="tick" x1="32" y1="238" x2="32" y2="244"/>
-  <text class="small" x="32" y="260" text-anchor="start">0 s</text>
-  <line class="tick" x1="163.4" y1="238" x2="163.4" y2="244"/>
-  <text class="small" x="163.4" y="260" text-anchor="middle">10 s</text>
-  <line class="tick" x1="294.9" y1="238" x2="294.9" y2="244"/>
-  <text class="small" x="294.9" y="260" text-anchor="middle">20 s</text>
-  <line class="tick" x1="426.3" y1="238" x2="426.3" y2="244"/>
-  <text class="small" x="426.3" y="260" text-anchor="middle">30 s</text>
-  <line class="tick" x1="557.8" y1="238" x2="557.8" y2="244"/>
-  <text class="small" x="557.8" y="260" text-anchor="middle">40 s</text>
-  <line class="tick" x1="689.2" y1="238" x2="689.2" y2="244"/>
-  <text class="small" x="689.2" y="260" text-anchor="middle">50 s</text>
-  <line class="tick" x1="820.7" y1="238" x2="820.7" y2="244"/>
-  <text class="small" x="820.7" y="260" text-anchor="middle">60 s</text>
-  <text class="small" x="848" y="284" text-anchor="end">Position in the video</text>
+  <text class="lane" x="32" y="256">Mux Background Video</text>
+  <rect class="outline" x="33.75" y="268.75" width="812.5" height="32.5" rx="4"/>
+  <text class="body" x="440" y="290" text-anchor="middle">Can’t play this video: DatoCMS videos are Mux Plus, and it plays only Basic and Premium</text>
+
+  <line class="tick" x1="32" y1="324" x2="848" y2="324"/>
+  <line class="tick" x1="32" y1="324" x2="32" y2="330"/>
+  <text class="small" x="32" y="346" text-anchor="start">0 s</text>
+  <line class="tick" x1="163.4" y1="324" x2="163.4" y2="330"/>
+  <text class="small" x="163.4" y="346" text-anchor="middle">10 s</text>
+  <line class="tick" x1="294.9" y1="324" x2="294.9" y2="330"/>
+  <text class="small" x="294.9" y="346" text-anchor="middle">20 s</text>
+  <line class="tick" x1="426.3" y1="324" x2="426.3" y2="330"/>
+  <text class="small" x="426.3" y="346" text-anchor="middle">30 s</text>
+  <line class="tick" x1="557.8" y1="324" x2="557.8" y2="330"/>
+  <text class="small" x="557.8" y="346" text-anchor="middle">40 s</text>
+  <line class="tick" x1="689.2" y1="324" x2="689.2" y2="330"/>
+  <text class="small" x="689.2" y="346" text-anchor="middle">50 s</text>
+  <line class="tick" x1="820.7" y1="324" x2="820.7" y2="330"/>
+  <text class="small" x="820.7" y="346" text-anchor="middle">60 s</text>
+  <text class="small" x="848" y="370" text-anchor="end">Position in the video</text>
 </svg>

@@ -39,31 +39,27 @@ The regular [Mux Player](https://github.com/muxinc/elements/tree/main/packages/m
 [^mbvgh]: [mux-background-video README](https://github.com/muxinc/mux-background-video)
 [^adr]: [Our convergence decision record](docs/adr/2026-11-25-a-kept-loop-converges-once-to-the-best-proven-quality.md) (hls.js's `loopBackBufferFlush`)
 
-Which to use:
-
-- **Mux Player** (DatoCMS's `<VideoPlayer>` in [`react-datocms`](https://github.com/datocms/react-datocms/blob/master/docs/video-player.md), [`vue-datocms`](https://github.com/datocms/vue-datocms/tree/master/src/components/VideoPlayer) and [`datocms-svelte`](https://github.com/datocms/datocms-svelte/tree/main/src/lib/components/VideoPlayer)) for videos people watch: controls, sound, captions, fullscreen.
-- **Mux Background Video** (~4 kB, no dependencies) for a hero from your own Basic or Premium Mux account, with sound or Mux Data.
-- **Frugal Background Player** (~6 kB, plus hls.js) for muted loops: DatoCMS videos, videos below the fold, pages with several videos. A page can also use Mux Player: both import the same `hls.js`, so a bundler ships it once (checked with Mux Player 3.14.1, npm and esbuild).
-
 ## Measured against Mux Player
 
-![A 62-second hero the visitor scrolls past after 8 seconds. Mux Player downloads the whole video: 62 s billed. frugal-background-player downloads the first 15 s and never requests the rest.](docs/images/hero-scrolled-past.svg)
+![A 62-second hero the visitor scrolls past after 8 seconds. frugal-background-player downloads the first 15 s and never requests the rest: 15 s billed. Mux Player downloads the whole video: 62 s billed. Mux Background Video can't play it: DatoCMS videos are Mux Plus.](docs/images/hero-scrolled-past.svg)
 
-https://github.com/user-attachments/assets/2cc8c726-1aa4-4cd4-ac6d-7b0f90093aea
+https://github.com/user-attachments/assets/3c3d85fb-c4e5-4db3-8748-399cbe738049
 
-| Scenario | Mux Player, DatoCMS defaults | `<frugal-background-player>` |
+| Scenario | `<frugal-background-player>` | Mux Player, DatoCMS defaults |
 |---|---|---|
-| Looping 62 s hero; the visitor scrolls on after a few seconds | 62 s billed · 20.9 MB | **15 s billed · 5.4 MB** |
-| The same hero; the visitor stays for 1.5 loops | 62 s billed · 20.9 MB | 62 s billed · 20.9 MB |
-| A video three screens down | 11 s billed · 3.0 MB | **11 s billed · 1.1 MB** |
-| Four card videos, on screen at load | 116 s billed · 13.7 MB | **84 s billed · 7.9 MB** |
-| Four card videos, three screens down | 121 s billed · 14.6 MB | **79 s billed · 7.7 MB** |
-| 4K source, default settings (both up to 2160p) | 164 s billed · 28.0 MB | **104 s billed · 17.8 MB** |
-| 4K source, ours with `max-resolution="1080p"` | 164 s billed · 28.0 MB | **40 s billed · 5.8 MB** |
+| Looping 62 s hero; the visitor scrolls on after a few seconds | **15 s billed · 9.0 MB** | 62 s billed · 20.9 MB |
+| The same hero; the visitor stays for 1.5 loops | 67 s billed · 44.9 MB\* | 62 s billed · 20.9 MB |
+| A video three screens down | **11 s billed · 1.1 MB** | 11 s billed · 3.0 MB |
+| Four card videos, on screen at load | **89 s billed · 8.1 MB** | 121 s billed · 14.6 MB |
+| Four card videos, three screens down | **79 s billed · 7.7 MB** | 121 s billed · 14.6 MB |
+| 4K source, default settings (both up to 2160p) | **96 s billed · 13.3 MB** | 148 s billed · 22.8 MB |
+| 4K source, ours with `max-resolution="1080p"` | **40 s billed · 5.8 MB** | 164 s billed · 28.0 MB |
 
-At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run in Chromium, "Fast 4G", phone-sized page (`npm run demo-video`). Every second Mux delivers, watched or not, counts as DatoCMS streaming time. Up to 1080p, quality changes megabytes, not billing; above 1080p, DatoCMS bills every second three times. 4K is already opt-in in DatoCMS, so the player takes it whenever the box needs it. Set `max-resolution="1080p"` to stop there.
+\* To start quickly on 4G, the hero's first segment comes in at a lower quality. Once the whole loop is in, that one segment is fetched again at the quality the connection proved (here 1080p), so every later pass plays at one quality: 5 billed seconds, once. The extra megabytes are 1080p against Mux Player's 720p.
 
-![A video below the fold, step by step. Mux Background Video starts loading at page load, and in Firefox and WebKit loads the whole loop unseen. frugal-background-player downloads nothing until the video is within two viewports, then one segment, and the rest while it plays on screen. Both replay later passes from memory.](docs/images/below-the-fold.svg)
+At 1,000 visits like the first row: 250 streaming minutes against 1,035. One run in Chromium, "Fast 4G", phone-sized page (`npm run demo-video`). Every second Mux delivers, watched or not, counts as DatoCMS streaming time. Up to 1080p, quality changes megabytes, not billing; above 1080p, DatoCMS bills every second three times. 4K is already opt-in in DatoCMS, so the player takes it whenever the box needs it. Set `max-resolution="1080p"` to stop there.
+
+![A 60-second loop below the fold, in six scroll stages. frugal-background-player downloads nothing at page load, one 5 s segment once the video is within two viewports, and the other 55 s while it plays in view. Mux Player downloads 5 s at page load, the other 55 s at once when it plays, and requests 30 s again each time the loop starts over. Mux Background Video downloads 15 s at page load in Chromium and all 60 s in Firefox and WebKit, where it plays unseen. Scrolled past and back in view, none downloads more.](docs/images/below-the-fold.svg)
 
 ## How it works
 

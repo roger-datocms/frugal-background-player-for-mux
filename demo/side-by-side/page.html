@@ -148,7 +148,7 @@
           const element = document.createElement('frugal-background-player');
           element.setAttribute('playback-id', IDS[record.slot.dataset.video]);
           if ('priority' in record.slot.dataset) element.setAttribute('priority', '');
-          // ?max-resolution= lifts the element's 1080p default, for a comparison at equal picture quality.
+          // ?max-resolution= caps the element below its 2160p default, to show what the cap saves.
           if (params.get('max-resolution')) element.setAttribute('max-resolution', params.get('max-resolution'));
           record.slot.prepend(element);
           record.element = element;

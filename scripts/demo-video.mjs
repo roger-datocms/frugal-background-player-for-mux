@@ -30,10 +30,13 @@ const FAST_4G = { offline: false, latency: 60, downloadThroughput: (9 * 1024 * 1
 const ENCODE = ['-c:v', 'libx264', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-color_range', 'tv'];
 const CONDITIONS = 'Chromium · Fast 4G (9 Mbit/s, 60 ms latency) · 400 px wide page on a 2× screen';
 
+// Ours on the left. Colours match the README's illustrations: DatoCMS orange, Mux blue (dark scheme).
 const SIDES = [
-  { player: 'mux', tag: 'Today', name: 'Mux Player 3.14.1, DatoCMS defaults', accent: '#ff8a5c' },
-  { player: 'smarter', tag: 'New', name: '<frugal-background-player>', accent: '#4ade80' },
+  { player: 'smarter', tag: 'New', name: '<frugal-background-player>', accent: '#ff7751' },
+  { player: 'mux', tag: 'Today', name: 'Mux Player 3.14.1, DatoCMS defaults', accent: '#0482ff' },
 ];
+/** A scenario's result for one player, whatever the order of SIDES. */
+const sideOf = (sides, player) => sides[SIDES.findIndex((side) => side.player === player)];
 
 /** Scrolls a share of the way to the element marked `data-target`, which ends up centered. */
 const scrollToTarget = (page, share) =>
@@ -103,13 +106,12 @@ const SCENARIOS = [
     key: 'fourKSame',
     layout: 'big',
     title: '4K source, same picture quality',
-    subtitle: 'A full-screen hero from a 4K upload. Both players may reach 2160p: the new element has max-resolution="2160p".',
+    subtitle: 'A full-screen hero from a 4K upload. Both players may reach 2160p, the new element by default.',
     seconds: 30,
     stage: 'desktop',
     viewport: { width: 1920, height: 1080 },
     screen: { width: 864, height: 486 },
     throttle: false,
-    query: '&max-resolution=2160p',
     conditions: 'Chromium · connection not throttled · 1920×1080 page on a 2× screen',
     maxBilled: 250,
     maxAhead: 120,
@@ -117,8 +119,9 @@ const SCENARIOS = [
   {
     key: 'fourK',
     layout: 'big',
-    title: '4K source, default settings',
-    subtitle: 'The same page. By default, the new element stops at 1080p: above it, every second bills three times.',
+    title: '4K source, capped at 1080p',
+    subtitle: 'The same page, with max-resolution="1080p" on the new element: above 1080p, every second bills three times.',
+    query: '&max-resolution=1080p',
     seconds: 30,
     stage: 'desktop',
     viewport: { width: 1920, height: 1080 },
@@ -154,8 +157,8 @@ const CARD_STYLE = `
   body { font: 28px/1.3 system-ui, sans-serif; color: #f2f3f5; background: #0e1014; box-sizing: border-box; }
   .pill { display: inline-block; padding: 4px 14px; border-radius: 8px; font-size: 0.6em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #0e1014; background: #ffd166; white-space: nowrap; }
   .muted { color: #9aa0ab; }
-  .today { color: #ff8a5c; }
-  .new { color: #4ade80; }`;
+  .today { color: #0482ff; }
+  .new { color: #ff7751; }`;
 
 /** Renders HTML to a PNG of the given size. */
 const shoot = async (browser, body, size, file) => {
@@ -184,7 +187,7 @@ const titleHtml = (scenario, number) => `
 const introHtml = () => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 160px">
     <h1 style="font-size:76px;margin:0 0 28px">Background video on a phone, over 4G</h1>
-    <div style="font-size:40px"><span class="today">Left: Mux Player 3.14.1, as the DatoCMS video components set it up</span><br><span class="new">Right: ${escapeHtml('<frugal-background-player>')}</span></div>
+    <div style="font-size:40px"><span class="new">Left: ${escapeHtml('<frugal-background-player>')}</span><br><span class="today">Right: Mux Player 3.14.1, as the DatoCMS video components set it up</span></div>
     <div style="font-size:30px;margin-top:40px">DatoCMS bills streaming time: every second of video that Mux delivers, watched or not.<br>Megabytes are what the visitor's connection carries. Up to 1080p, they don't change the bill.</div>
     <div class="muted" style="font-size:26px;margin-top:32px">${CONDITIONS}<br>Browser cache on. Both sides run at the same time, on the same videos.</div>
   </body>`;
@@ -193,8 +196,8 @@ const introHtml = () => `
 const perThousand = (results) => {
   const hero = results.find(({ scenario }) => scenario.key === 'hero');
   if (!hero) return '';
-  const [today, next] = hero.sides.map(({ billed }) => Math.round((billed.median * 1000) / 60));
-  return `<div style="font-size:26px;margin-top:22px">1,000 visits like the best case: <b class="today">${today.toLocaleString('en')}</b> against <b class="new">${next.toLocaleString('en')}</b> streaming minutes.</div>`;
+  const minutes = (player) => Math.round((sideOf(hero.sides, player).billed.median * 1000) / 60).toLocaleString('en');
+  return `<div style="font-size:26px;margin-top:22px">1,000 visits like the best case: <b class="new">${minutes('smarter')}</b> against <b class="today">${minutes('mux')}</b> streaming minutes.</div>`;
 };
 
 /** Real Safari's numbers, from demo-safari.mjs: one table per platform. */
@@ -205,8 +208,8 @@ const safariHtml = ({ platforms }) => {
     const below = rows.find(({ scenario }) => scenario === 'below');
     // Start times of the hero are left out: in the Simulator, later runs find the video in Safari's cache.
     return [
-      ['Hero: the visitor scrolls on at 8 s. Video held 16 s later', cell(hero.mux.buffered), cell(hero.smarter.buffered)],
-      ['Video three screens down: wait once it scrolls into view', cell(below.mux.start, 1), cell(below.smarter.start, 1)],
+      ['Hero: the visitor scrolls on at 8 s. Video held 16 s later', cell(hero.smarter.buffered), cell(hero.mux.buffered)],
+      ['Video three screens down: wait once it scrolls into view', cell(below.smarter.start, 1), cell(below.mux.start, 1)],
     ];
   };
   return `
@@ -217,9 +220,9 @@ const safariHtml = ({ platforms }) => {
       .map(
         (platform) => `
     <table style="border-collapse:collapse;width:100%;font-size:26px;margin-top:14px">
-      <tr class="muted" style="text-align:left;font-size:21px"><th style="padding:8px 0;width:52%">${escapeHtml(platform.label)} · page ${platform.viewport} · ${platform.runs} runs</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<frugal-background-player>')}</th></tr>
+      <tr class="muted" style="text-align:left;font-size:21px"><th style="padding:8px 0;width:52%">${escapeHtml(platform.label)} · page ${platform.viewport} · ${platform.runs} runs</th><th class="new">${escapeHtml('<frugal-background-player>')}</th><th class="today">Mux Player, DatoCMS defaults</th></tr>
       ${rowsOf(platform)
-        .map(([label, today, next]) => `<tr style="border-top:2px solid #23262e"><td style="padding:11px 24px 11px 0">${label}</td><td><b class="today">${today}</b></td><td><b class="new">${next}</b></td></tr>`)
+        .map(([label, ours, mux]) => `<tr style="border-top:2px solid #23262e"><td style="padding:11px 24px 11px 0">${label}</td><td><b class="new">${ours}</b></td><td><b class="today">${mux}</b></td></tr>`)
         .join('')}
     </table>`,
       )
@@ -236,16 +239,16 @@ const coverageHtml = (safari) => `
     <div class="muted" style="font-size:24px">Our last customer guide for the same problems with Mux Player: 437 lines and three helper files, plus a 70-line Safari addendum.</div>
     <div style="display:flex;gap:70px;margin-top:36px;font-size:25px;line-height:1.5">
       <div style="flex:1"><b class="new">Tested</b><br>
-        49 browser tests in Chromium, Firefox and WebKit, 8 on real Mux streams<br>
-        Real Safari 27, Safari on the iOS 26.2 and 17.5 Simulators<br>
-        Real Firefox 159, Chrome 133 and Firefox 159 on an Android 16 emulator<br>
+        223 browser test runs in Chromium, Firefox and WebKit, 33 on real Mux streams<br>
+        Real Safari 27, Safari on the iOS 26.2 Simulator<br>
+        Chrome and Samsung Internet on 7 real Android phones; Firefox 159 on an Android 16 emulator<br>
         Next.js 16, Nuxt 4, SvelteKit 3 and Astro 7 apps, with server rendering</div>
       <div style="flex:1"><b class="today">Not yet</b><br>
-        Real iPhones and Android phones; battery cost<br>
+        Playback on real iPhones; battery cost<br>
         ${safari ? (safari.platforms.some(({ key }) => key === 'macos') ? '' : 'A comparison with Mux Player in desktop Safari<br>') : 'A Safari comparison with Mux Player in this video<br>'}
         A check of the billed estimate against Mux's delivery report<br>
         No sound, controls, captions, live streams or signed playback<br>
-        Version 0.1, in a personal repository, not on npm</div>
+        Version 0.2, public alpha, not on npm</div>
     </div>
   </body>`;
 
@@ -254,7 +257,7 @@ const summaryHtml = (results) => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 110px">
     <h1 style="font-size:54px;margin:0 0 20px">Measured: ${runCount > 1 ? `medians of ${runCount} runs, with the range` : 'one run'}</h1>
     <table style="border-collapse:collapse;width:100%;font-size:27px">
-      <tr class="muted" style="text-align:left;font-size:22px"><th style="padding:10px 0">Scenario</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<frugal-background-player>')}</th></tr>
+      <tr class="muted" style="text-align:left;font-size:22px"><th style="padding:10px 0">Scenario</th><th class="new">${escapeHtml('<frugal-background-player>')}</th><th class="today">Mux Player, DatoCMS defaults</th></tr>
       ${results
         .map(
           ({ scenario, sides }) => `
@@ -263,7 +266,7 @@ const summaryHtml = (results) => `
         ${sides
           .map(
             (side, index) => `
-        <td style="padding:13px 24px 13px 0"><b class="${index ? 'new' : 'today'}">${withRange(side.billed, 0, ' s')} billed</b> · ${side.megabytes.median.toFixed(1)} MB
+        <td style="padding:13px 24px 13px 0"><b class="${SIDES[index].player === 'mux' ? 'today' : 'new'}">${withRange(side.billed, 0, ' s')} billed</b> · ${side.megabytes.median.toFixed(1)} MB
           <div class="muted" style="font-size:20px">${scenario.isMany ? 'all playing after' : 'start'} ${withRange(side.start, 1, ' s')} · ${scenario.isMany ? side.quality : `up to ${side.best}p`}</div></td>`,
           )
           .join('')}
@@ -524,7 +527,7 @@ try {
   const timestamp = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
   const chapterList = marks.map(({ title, start }) => `${timestamp(start)} ${title}`).join('\n');
   writeFileSync(output.replace(/\.mp4$/, '.chapters.txt'), `${chapterList}\n`);
-  writeFileSync(output.replace(/\.mp4$/, '.json'), JSON.stringify(results.map(({ scenario, sides }) => ({ scenario: scenario.title, mux: sides[0], smarter: sides[1] })), null, 2));
+  writeFileSync(output.replace(/\.mp4$/, '.json'), JSON.stringify(results.map(({ scenario, sides }) => ({ scenario: scenario.title, mux: sideOf(sides, 'mux'), smarter: sideOf(sides, 'smarter') })), null, 2));
   console.log(`\nChapters:\n${chapterList}\n\nWrote ${output}`);
 } finally {
   await browser.close();
