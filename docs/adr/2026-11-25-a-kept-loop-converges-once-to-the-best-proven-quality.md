@@ -19,8 +19,8 @@ These details are my choices (Claude); the rule is Roger's.
 1. **First pass:** hls.js's ABR moves freely, both ways, under the size cap (`src/engines/hlsjs.ts`).
 2. **Repair, once:** when every segment is buffered, the target is the highest level in the loop, within the size
    cap, that the last three network downloads all sustain (`PROVEN_SAMPLES`, `UPGRADE_HEADROOM`). Each segment below it
-   is downloaded into the browser's cache (`fetch`), then dropped from the buffer, so hls.js refills it from the
-   cache in milliseconds. A segment playing or due within 1 s waits. Then the loader stops, as before.
+   is downloaded into the browser's cache (with XHR, as hls.js does: WebKit never reuses a copy `fetch()` stored),
+   then dropped from the buffer, so hls.js refills it from the cache in milliseconds. A segment playing or due within 1 s waits. Then the loader stops, as before.
 3. **Browsers:** Firefox and Safari drop only the segment, 50 ms inside its edges. Chromium drops frames where a
    segment is appended before one it already holds (crbug 336839131) and skips them at every pass, so there
    everything from the segment on is dropped and refilled in order, mostly from the cache.

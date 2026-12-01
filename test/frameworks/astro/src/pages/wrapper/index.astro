@@ -1,5 +1,5 @@
 ---
-import { AstroBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/astro';
+import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/astro';
 import Base from '../../layouts/Base.astro';
 ---
 
@@ -9,11 +9,11 @@ import Base from '../../layouts/Base.astro';
     <a id="to-other" href="/wrapper/other">Other page</a>
     <button id="toggle">Toggle</button>
     <output id="states"></output>
-    <AstroBackgroundPlayer id="hero" playbackId="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority style="display: block; width: 100%; aspect-ratio: 16 / 9">
+    <FrugalBackgroundPlayer id="hero" playbackId="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority style="display: block; width: 100%; aspect-ratio: 16 / 9">
       <p id="overlay">Overlay text</p>
-    </AstroBackgroundPlayer>
+    </FrugalBackgroundPlayer>
     <div style="height: 120vh"></div>
-    <AstroBackgroundPlayer id="below" playbackId="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style="display: block; width: 100%; aspect-ratio: 16 / 9" />
+    <FrugalBackgroundPlayer id="below" playbackId="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style="display: block; width: 100%; aspect-ratio: 16 / 9" />
   </main>
   <script>
     document.addEventListener('astro:page-load', () => {

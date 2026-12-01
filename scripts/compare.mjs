@@ -1,5 +1,5 @@
 // Measures the streaming time billed (see delivery.mjs) and the megabytes downloaded, for Mux Player and for
-// <background-player>, in three visitor scenarios.
+// <frugal-background-player>, in three visitor scenarios.
 // Chromium, 2× screen, browser cache off (so every re-request counts), real Mux streams from www.datocms.com.
 //   npm run compare
 import { chromium } from '@playwright/test';
@@ -61,7 +61,7 @@ const server = spawn(process.execPath, ['test/server.mjs'], { stdio: 'ignore' })
 await new Promise((resolve) => setTimeout(resolve, 1000));
 const browser = await chromium.launch();
 const players = ['mux', 'smarter'];
-console.log(`| Scenario | Mux Player 3.14.1 | background-player |`);
+console.log(`| Scenario | Mux Player 3.14.1 | frugal-background-player |`);
 console.log(`|---|${players.map(() => '---').join('|')}|`);
 const cell = ({ megabytes, count, seconds }) => `${seconds.toFixed(0)} s billed, ${megabytes.toFixed(1)} MB (${count} segments)`;
 for (const scenario of SCENARIOS) {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import 'unofficial-smart-background-player-for-mux';
+import 'frugal-background-player-for-mux';
 
 const style = { display: 'block', width: '100%', aspectRatio: '16 / 9' };
 
@@ -28,11 +28,11 @@ export const Demo = () => {
       <button id="toggle" onClick={() => setIsPaused((value) => !value)}>Toggle</button>
       <output id="states">{states.join(' ')}</output>
       <output id="prop-states">{propStates.join(' ')}</output>
-      <background-player ref={hero} id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority paused={isPaused} style={style} onstatechange={onPropStateChange}>
+      <frugal-background-player ref={hero} id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority paused={isPaused} style={style} onstatechange={onPropStateChange}>
         <p id="overlay">Overlay text</p>
-      </background-player>
+      </frugal-background-player>
       <div style={{ height: '120vh' }} />
-      <background-player id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style={style} />
+      <frugal-background-player id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style={style} />
     </main>
   );
 };

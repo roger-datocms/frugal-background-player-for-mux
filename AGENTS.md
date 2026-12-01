@@ -1,6 +1,6 @@
 # AGENTS.md
 
-`<background-player>`: a custom element, plus React, Vue, Svelte and Astro components, for muted background loops
+`<frugal-background-player>`: a custom element, plus React, Vue, Svelte and Astro components, for muted background loops
 from Mux. Its goal is to make Mux deliver, and DatoCMS bill, as few seconds of video as possible.
 
 ## Before you change behaviour

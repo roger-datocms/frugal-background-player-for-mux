@@ -29,6 +29,22 @@ const REPAIR_LEAD_SECONDS = 1;
 const FLUSH_INSET_SECONDS = 0.05;
 
 /**
+ * Downloads a segment into the browser's HTTP cache, with XHR as hls.js does: WebKit never answers a later request
+ * from a copy `fetch()` stored.
+ */
+const prefetch = (url: string, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open('GET', url);
+    request.responseType = 'arraybuffer';
+    request.onload = () => (request.status < 400 ? resolve() : reject(new Error(`HTTP ${request.status}`)));
+    request.onerror = () => reject(new Error('network error'));
+    request.onabort = () => reject(new Error('aborted'));
+    signal.addEventListener('abort', () => request.abort(), { once: true });
+    request.send();
+  });
+
+/**
  * True when a segment came from the browser's cache rather than the network. Resource Timing tells where the server
  * allows it (same origin, or `Timing-Allow-Origin`, which also fills in `responseStart`). Mux doesn't allow it, and
  * Firefox then reports a transfer size of 0 for every download, so there an almost instant first byte tells.
@@ -227,9 +243,7 @@ export const createHlsEngine = (options: EngineOptions, events: EngineEvents): E
   const prefetchRepairs = async (): Promise<void> => {
     for (const item of toRepair.values()) {
       try {
-        const response = await fetch(item.url, { signal: prefetches.signal });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        await response.arrayBuffer();
+        await prefetch(item.url, prefetches.signal);
       } catch (error) {
         if (!isDestroyed) endRepair(`prefetch failed (${error instanceof Error ? error.message : String(error)}), repair given up`);
         return;
@@ -301,6 +315,12 @@ export const createHlsEngine = (options: EngineOptions, events: EngineEvents): E
 
   /** The browser may evict buffered media under memory pressure; playback then stalls until the loader is back. */
   const onWaiting = (): void => {
+    // Firefox can wrap to just before a stream's first frame and wait there until hls.js's stall nudge, 2 s later.
+    const start = video.buffered.length ? video.buffered.start(0) : 0;
+    if (start > video.currentTime && start - video.currentTime <= START_GAP_SECONDS) {
+      video.currentTime = start;
+      return;
+    }
     if (!isLoaderStopped || bufferedAhead(video.buffered, video.currentTime) >= STALL_BUFFER_SECONDS) return;
     isLoaderStopped = false;
     events.log('part of the loop is no longer buffered, loader restarted');

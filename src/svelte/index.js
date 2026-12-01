@@ -1,1 +1,1 @@
-export { default as SvelteBackgroundPlayer } from './SvelteBackgroundPlayer.svelte';
+export { default as FrugalBackgroundPlayer } from './FrugalBackgroundPlayer.svelte';

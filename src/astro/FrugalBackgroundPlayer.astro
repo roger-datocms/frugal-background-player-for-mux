@@ -1,0 +1,16 @@
+---
+// `<frugal-background-player>` as an Astro component. Props are the element's attributes in camelCase; the slot is
+// the placeholder or overlay. Listen to events with a client script on the element, as with any tag.
+import type { HTMLAttributes } from 'astro/types';
+import { toAttributes, type FrugalBackgroundPlayerOptions } from '../props.js';
+
+type Props = FrugalBackgroundPlayerOptions & HTMLAttributes<'div'>;
+
+const attributes = toAttributes(Astro.props);
+---
+
+<frugal-background-player {...attributes}><slot /></frugal-background-player>
+
+<script>
+  import '../index.js';
+</script>

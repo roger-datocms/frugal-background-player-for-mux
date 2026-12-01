@@ -1,5 +1,5 @@
 // Records a side-by-side video: Mux Player as the DatoCMS components configure it, next to
-// <background-player>, in several visitor scenarios. Both run in Chromium on a 2× phone-sized
+// <frugal-background-player>, in several visitor scenarios. Both run in Chromium on a 2× phone-sized
 // page, throttled to DevTools' "Fast 4G" preset, with the browser cache on. One scenario shows a large,
 // unthrottled screen. Needs ffmpeg.
 // The main number is streaming time billed (see delivery.mjs); megabytes are what the visitor downloads.
@@ -32,7 +32,7 @@ const CONDITIONS = 'Chromium · Fast 4G (9 Mbit/s, 60 ms latency) · 400 px wide
 
 const SIDES = [
   { player: 'mux', tag: 'Today', name: 'Mux Player 3.14.1, DatoCMS defaults', accent: '#ff8a5c' },
-  { player: 'smarter', tag: 'New', name: '<background-player>', accent: '#4ade80' },
+  { player: 'smarter', tag: 'New', name: '<frugal-background-player>', accent: '#4ade80' },
 ];
 
 /** Scrolls a share of the way to the element marked `data-target`, which ends up centered. */
@@ -184,7 +184,7 @@ const titleHtml = (scenario, number) => `
 const introHtml = () => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 160px">
     <h1 style="font-size:76px;margin:0 0 28px">Background video on a phone, over 4G</h1>
-    <div style="font-size:40px"><span class="today">Left: Mux Player 3.14.1, as the DatoCMS video components set it up</span><br><span class="new">Right: ${escapeHtml('<background-player>')}</span></div>
+    <div style="font-size:40px"><span class="today">Left: Mux Player 3.14.1, as the DatoCMS video components set it up</span><br><span class="new">Right: ${escapeHtml('<frugal-background-player>')}</span></div>
     <div style="font-size:30px;margin-top:40px">DatoCMS bills streaming time: every second of video that Mux delivers, watched or not.<br>Megabytes are what the visitor's connection carries. Up to 1080p, they don't change the bill.</div>
     <div class="muted" style="font-size:26px;margin-top:32px">${CONDITIONS}<br>Browser cache on. Both sides run at the same time, on the same videos.</div>
   </body>`;
@@ -217,7 +217,7 @@ const safariHtml = ({ platforms }) => {
       .map(
         (platform) => `
     <table style="border-collapse:collapse;width:100%;font-size:26px;margin-top:14px">
-      <tr class="muted" style="text-align:left;font-size:21px"><th style="padding:8px 0;width:52%">${escapeHtml(platform.label)} · page ${platform.viewport} · ${platform.runs} runs</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<background-player>')}</th></tr>
+      <tr class="muted" style="text-align:left;font-size:21px"><th style="padding:8px 0;width:52%">${escapeHtml(platform.label)} · page ${platform.viewport} · ${platform.runs} runs</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<frugal-background-player>')}</th></tr>
       ${rowsOf(platform)
         .map(([label, today, next]) => `<tr style="border-top:2px solid #23262e"><td style="padding:11px 24px 11px 0">${label}</td><td><b class="today">${today}</b></td><td><b class="new">${next}</b></td></tr>`)
         .join('')}
@@ -232,7 +232,7 @@ const safariHtml = ({ platforms }) => {
 const coverageHtml = (safari) => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 110px">
     <h1 style="font-size:54px;margin:0 0 8px">One tag, and what stands behind it</h1>
-    <div style="font:30px ui-monospace,monospace;margin:14px 0 6px" class="new">${escapeHtml('<background-player playback-id="…"></background-player>')}</div>
+    <div style="font:30px ui-monospace,monospace;margin:14px 0 6px" class="new">${escapeHtml('<frugal-background-player playback-id="…"></frugal-background-player>')}</div>
     <div class="muted" style="font-size:24px">Our last customer guide for the same problems with Mux Player: 437 lines and three helper files, plus a 70-line Safari addendum.</div>
     <div style="display:flex;gap:70px;margin-top:36px;font-size:25px;line-height:1.5">
       <div style="flex:1"><b class="new">Tested</b><br>
@@ -254,7 +254,7 @@ const summaryHtml = (results) => `
   <body style="display:flex;flex-direction:column;justify-content:center;padding:0 110px">
     <h1 style="font-size:54px;margin:0 0 20px">Measured: ${runCount > 1 ? `medians of ${runCount} runs, with the range` : 'one run'}</h1>
     <table style="border-collapse:collapse;width:100%;font-size:27px">
-      <tr class="muted" style="text-align:left;font-size:22px"><th style="padding:10px 0">Scenario</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<background-player>')}</th></tr>
+      <tr class="muted" style="text-align:left;font-size:22px"><th style="padding:10px 0">Scenario</th><th class="today">Mux Player, DatoCMS defaults</th><th class="new">${escapeHtml('<frugal-background-player>')}</th></tr>
       ${results
         .map(
           ({ scenario, sides }) => `
@@ -517,7 +517,7 @@ try {
   writeFileSync(join(workDir, 'clips.txt'), chapters.flatMap(({ clips }) => clips).map((clip) => `file '${clip}'`).join('\n'));
   writeFileSync(
     join(workDir, 'chapters.txt'),
-    [';FFMETADATA1', 'title=Background video: Mux Player and <background-player>', ...marks.flatMap(({ title, start, end }) => ['[CHAPTER]', 'TIMEBASE=1/1000', `START=${Math.round(start * 1000)}`, `END=${Math.round(end * 1000)}`, `title=${title.replace(/[=;#\\]/g, '\\$&')}`])].join('\n'),
+    [';FFMETADATA1', 'title=Background video: Mux Player and <frugal-background-player>', ...marks.flatMap(({ title, start, end }) => ['[CHAPTER]', 'TIMEBASE=1/1000', `START=${Math.round(start * 1000)}`, `END=${Math.round(end * 1000)}`, `title=${title.replace(/[=;#\\]/g, '\\$&')}`])].join('\n'),
   );
   mkdirSync(dirname(output), { recursive: true });
   ffmpeg('-f', 'concat', '-safe', '0', '-i', join(workDir, 'clips.txt'), '-i', join(workDir, 'chapters.txt'), '-map', '0:v', '-map_metadata', '1', '-map_chapters', '1', ...ENCODE, '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', output);

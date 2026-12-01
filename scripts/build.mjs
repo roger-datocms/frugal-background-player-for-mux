@@ -4,7 +4,7 @@
 //   imports the same hls.js) ships it once. The wrappers share the element's code through chunks, so importing
 //   several costs it once.
 // - dist/svelte/ and dist/astro/: component sources, which the app's own Svelte or Astro compiler builds.
-// - dist/standalone/background-player.js: one self-contained ES module, hls.js included, for a <script type="module">
+// - dist/standalone/frugal-background-player.js: one self-contained ES module, hls.js included, for a <script type="module">
 //   tag.
 import { build } from 'esbuild';
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ writeFileSync('dist/react.js', `'use client';\n${readFileSync('dist/react.js', '
 for (const framework of ['svelte', 'astro']) cpSync(`src/${framework}`, `dist/${framework}`, { recursive: true });
 await build({
   ...shared,
-  entryPoints: { 'background-player': 'src/index.ts' },
+  entryPoints: { 'frugal-background-player': 'src/index.ts' },
   outdir: 'dist/standalone',
   minify: true,
 });

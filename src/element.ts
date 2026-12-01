@@ -2,10 +2,10 @@ import { createController, type Controller, type PlayerState } from './controlle
 import type { EngineStats } from './engines/types.js';
 import { OBSERVED_ATTRIBUTES } from './options.js';
 
-export const DEFAULT_TAG_NAME = 'background-player';
+export const DEFAULT_TAG_NAME = 'frugal-background-player';
 
 /** The public surface of the custom element. */
-export interface BackgroundPlayerElement extends HTMLElement {
+export interface FrugalBackgroundPlayerElement extends HTMLElement {
   /** What the element is doing right now. Changes fire a `statechange` event. */
   readonly state: PlayerState;
   /** The inner `<video>` while a player exists, else null. */
@@ -24,11 +24,11 @@ export interface BackgroundPlayerElement extends HTMLElement {
  *
  * @param tagName - Custom tag name, when the default clashes with something on the page
  */
-export const defineBackgroundPlayer = (tagName: string = DEFAULT_TAG_NAME): void => {
+export const defineFrugalBackgroundPlayer = (tagName: string = DEFAULT_TAG_NAME): void => {
   if (typeof customElements === 'undefined' || typeof HTMLElement === 'undefined' || customElements.get(tagName)) return;
 
   // The class lives inside the function because `HTMLElement` doesn't exist during server-side rendering.
-  class BackgroundPlayer extends HTMLElement implements BackgroundPlayerElement {
+  class FrugalBackgroundPlayer extends HTMLElement implements FrugalBackgroundPlayerElement {
     static readonly observedAttributes = OBSERVED_ATTRIBUTES;
 
     readonly #controller: Controller;
@@ -81,5 +81,5 @@ export const defineBackgroundPlayer = (tagName: string = DEFAULT_TAG_NAME): void
     }
   }
 
-  customElements.define(tagName, BackgroundPlayer);
+  customElements.define(tagName, FrugalBackgroundPlayer);
 };

@@ -7,11 +7,11 @@ import { createSSRApp, h } from 'vue';
 import { renderToString as renderVue } from 'vue/server-renderer';
 import { OBSERVED_ATTRIBUTES } from '../../src/options.js';
 import { PROP_ATTRIBUTES, toAttributes } from '../../src/props.js';
-import { ReactBackgroundPlayer as ReactVideo } from '../../src/react.js';
-import { VueBackgroundPlayer as VueVideo } from '../../src/vue.js';
+import { FrugalBackgroundPlayer as ReactVideo } from '../../src/react.js';
+import { FrugalBackgroundPlayer as VueVideo } from '../../src/vue.js';
 
 const props = { playbackId: 'abc', priority: true, paused: false, clipEnd: 10, mountMargin: 2, aspectRatio: '16/9', id: 'hero' };
-const expectedTag = /^<background-player (?=.*playback-id="abc")(?=.*priority(="")?[ >])(?=.*clip-end="10")(?=.*mount-margin="2")(?=.*aspect-ratio="16\/9")(?=.*id="hero")(?!.*paused)[^>]*>/;
+const expectedTag = /^<frugal-background-player (?=.*playback-id="abc")(?=.*priority(="")?[ >])(?=.*clip-end="10")(?=.*mount-margin="2")(?=.*aspect-ratio="16\/9")(?=.*id="hero")(?!.*paused)[^>]*>/;
 
 describe('props', () => {
   it('cover every attribute the element observes', () => {
@@ -36,20 +36,20 @@ describe('server rendering', () => {
     const html = renderReact(createElement(ReactVideo, { ...props, className: 'video' }, createElement('p', null, 'Overlay')));
     expect(html).toMatch(expectedTag);
     expect(html).toContain('class="video"');
-    expect(html).toContain('<p>Overlay</p></background-player>');
+    expect(html).toContain('<p>Overlay</p></frugal-background-player>');
   });
 
   it('Vue renders the tag with its attributes and slot', async () => {
     const html = await renderVue(createSSRApp({ render: () => h(VueVideo, { ...props, class: 'video' }, () => h('p', 'Overlay')) }));
     expect(html).toMatch(expectedTag);
     expect(html).toContain('class="video"');
-    expect(html).toContain('<p>Overlay</p></background-player>');
+    expect(html).toContain('<p>Overlay</p></frugal-background-player>');
   });
 
   it('the Svelte component compiles for the client and the server', () => {
-    const source = readFileSync(new URL('../../src/svelte/SvelteBackgroundPlayer.svelte', import.meta.url), 'utf8');
+    const source = readFileSync(new URL('../../src/svelte/FrugalBackgroundPlayer.svelte', import.meta.url), 'utf8');
     for (const generate of ['client', 'server'] as const) {
-      expect(compile(source, { generate, filename: 'SvelteBackgroundPlayer.svelte' }).warnings).toEqual([]);
+      expect(compile(source, { generate, filename: 'FrugalBackgroundPlayer.svelte' }).warnings).toEqual([]);
     }
   });
 });

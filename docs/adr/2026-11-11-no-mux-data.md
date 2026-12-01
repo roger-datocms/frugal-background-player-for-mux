@@ -3,7 +3,7 @@
 ## Context
 
 Mux Data tracks playback quality and engagement. Mux Player and Mux Background Video both report to it through Mux's
-SDK, `mux-embed`. We asked whether `<background-player>` should offer the same, as an option.
+SDK, `mux-embed`. We asked whether `<frugal-background-player>` should offer the same, as an option.
 
 Research (2026-11-11, by a Fable agent) found it cheap to build. `mux-embed` has an hls.js hook:
 `mux.monitor(video, { hlsjs, Hls, data: { env_key, … } })`. Mux Background Video wires it up in about 25 lines. Our

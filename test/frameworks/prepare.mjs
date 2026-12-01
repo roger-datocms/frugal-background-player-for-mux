@@ -25,7 +25,7 @@ const run = (command, cwd) => {
 };
 
 run(['npm', 'run', 'build'], ROOT);
-const packDir = mkdtempSync(join(tmpdir(), 'background-player-'));
+const packDir = mkdtempSync(join(tmpdir(), 'frugal-background-player-'));
 run(['npm', 'pack', '--pack-destination', packDir], ROOT);
 const tarball = join(packDir, readdirSync(packDir).find((name) => name.endsWith('.tgz')));
 

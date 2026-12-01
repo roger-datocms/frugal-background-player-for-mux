@@ -1,13 +1,13 @@
 import type { Component, Snippet } from 'svelte';
 import type { HTMLAttributes } from 'svelte/elements';
-import type { BackgroundPlayerElement } from '../element.js';
-import type { DebugDetail, ErrorDetail, BackgroundPlayerProps, StateChangeDetail } from '../props.js';
+import type { FrugalBackgroundPlayerElement } from '../element.js';
+import type { DebugDetail, ErrorDetail, FrugalBackgroundPlayerOptions, StateChangeDetail } from '../props.js';
 
-export type { MaxResolution, BackgroundPlayerProps, StateChangeDetail, ErrorDetail, DebugDetail } from '../props.js';
-export type { BackgroundPlayerElement } from '../element.js';
+export type { MaxResolution, FrugalBackgroundPlayerOptions, StateChangeDetail, ErrorDetail, DebugDetail } from '../props.js';
+export type { FrugalBackgroundPlayerElement } from '../element.js';
 export type { PlayerState } from '../controller.js';
 
-export type SvelteBackgroundPlayerProps = BackgroundPlayerProps &
+export type FrugalBackgroundPlayerProps = FrugalBackgroundPlayerOptions &
   Omit<HTMLAttributes<HTMLElement>, 'onerror' | 'children'> & {
     /** Placeholder shown until the poster loads, or content laid over the video. */
     children?: Snippet;
@@ -17,8 +17,8 @@ export type SvelteBackgroundPlayerProps = BackgroundPlayerProps &
     /** With `debug` on: every fallback and failure, for your own error reporting. */
     ondebug?: (detail: DebugDetail) => void;
     /** The element, through `bind:element`. */
-    element?: BackgroundPlayerElement | null;
+    element?: FrugalBackgroundPlayerElement | null;
   };
 
-/** `<background-player>` as a Svelte 5 component. */
-export declare const SvelteBackgroundPlayer: Component<SvelteBackgroundPlayerProps, {}, 'element'>;
+/** `<frugal-background-player>` as a Svelte 5 component. */
+export declare const FrugalBackgroundPlayer: Component<FrugalBackgroundPlayerProps, {}, 'element'>;

@@ -10,6 +10,6 @@
     "vite": "^8.3.7"
   },
   "dependencies": {
-    "unofficial-smart-background-player-for-mux": "file:../../.."
+    "frugal-background-player-for-mux": "file:../../.."
   }
 }

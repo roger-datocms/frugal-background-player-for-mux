@@ -22,7 +22,7 @@ page.on('request', (request) => {
 await page.goto('http://localhost:4173/test/pages/blank.html');
 await page.evaluate(([ids, engine]) => {
   for (const [index, id] of ids.entries()) {
-    const element = document.createElement('background-player');
+    const element = document.createElement('frugal-background-player');
     element.id = `v${index}`;
     element.setAttribute('playback-id', id);
     element.style.cssText = `display:block;position:absolute;left:${(index % 2) * 640}px;top:${Math.floor(index / 2) * 360}px;width:620px;height:340px`;
@@ -37,7 +37,7 @@ await page.evaluate(([ids, engine]) => {
 
 const read = () =>
   page.evaluate(() =>
-    [...document.querySelectorAll('background-player')].map((element) => ({
+    [...document.querySelectorAll('frugal-background-player')].map((element) => ({
       id: element.getAttribute('playback-id'),
       state: element.state,
       time: element.video?.currentTime ?? 0,

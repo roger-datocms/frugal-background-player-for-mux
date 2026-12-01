@@ -50,22 +50,22 @@ export const openPage = async (
 ): Promise<void> => {
   await useEngineUnderTest(page);
   await page.addInitScript((bandwidth) => {
-    if (sessionStorage.getItem('background-player:test-seeded')) return;
-    sessionStorage.setItem('background-player:test-seeded', '1');
+    if (sessionStorage.getItem('frugal-background-player:test-seeded')) return;
+    sessionStorage.setItem('frugal-background-player:test-seeded', '1');
     if (bandwidth === 'unknown') {
-      sessionStorage.removeItem('background-player:bandwidth');
+      sessionStorage.removeItem('frugal-background-player:bandwidth');
       // Chromium reports a downlink; pretend to be a browser that doesn't.
       Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => undefined });
     } else {
-      sessionStorage.setItem('background-player:bandwidth', String(bandwidth));
+      sessionStorage.setItem('frugal-background-player:bandwidth', String(bandwidth));
     }
   }, bandwidth);
   await page.goto('/test/pages/blank.html');
-  await page.waitForFunction(() => customElements.get('background-player') !== undefined);
+  await page.waitForFunction(() => customElements.get('frugal-background-player') !== undefined);
 };
 
 /**
- * Adds a `<background-player>` to the page.
+ * Adds a `<frugal-background-player>` to the page.
  *
  * @param top - Distance from the top of the page in pixels; the page grows to fit
  * @param style - Inline CSS of the element; defaults to a 640×360 box
@@ -74,8 +74,8 @@ export const openPage = async (
 export const addVideo = async (page: Scope, attributes: Attributes, { top = 0, style = 'width: 640px; height: 360px;' } = {}): Promise<string> =>
   page.evaluate(
     ({ attributes, top, style }) => {
-      const element = document.createElement('background-player');
-      element.id = `video-${document.querySelectorAll('background-player').length + 1}`;
+      const element = document.createElement('frugal-background-player');
+      element.id = `video-${document.querySelectorAll('frugal-background-player').length + 1}`;
       for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value === true ? '' : String(value));
       element.setAttribute('style', `position: absolute; left: 0; top: ${top}px; ${style}`);
       const events: string[] = [];

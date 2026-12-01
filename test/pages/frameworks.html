@@ -9,30 +9,30 @@
   </head>
   <body>
     <section id="html">
-      <background-player src="/test/fixtures/loop10-cmaf/master.m3u8" aspect-ratio="16/9" paused="false"></background-player>
+      <frugal-background-player src="/test/fixtures/loop10-cmaf/master.m3u8" aspect-ratio="16/9" paused="false"></frugal-background-player>
     </section>
     <section id="react18"></section>
     <section id="react19"></section>
     <section id="vue"></section>
     <script type="module">
-      import '/dist/standalone/background-player.js';
+      import '/dist/standalone/frugal-background-player.js';
       const src = '/test/fixtures/loop10-cmaf/master.m3u8';
 
       // React 18 passes every prop to a custom element as an attribute, so `paused: false` becomes paused="false".
       const React18 = (await import('https://esm.sh/react@18.3.1')).default;
       const { createRoot: createRoot18 } = await import('https://esm.sh/react-dom@18.3.1/client');
       createRoot18(document.getElementById('react18')).render(
-        React18.createElement('background-player', { src, 'aspect-ratio': '16/9', paused: false }),
+        React18.createElement('frugal-background-player', { src, 'aspect-ratio': '16/9', paused: false }),
       );
 
       const React19 = (await import('https://esm.sh/react@19.1.0')).default;
       const { createRoot: createRoot19 } = await import('https://esm.sh/react-dom@19.1.0/client?deps=react@19.1.0');
       createRoot19(document.getElementById('react19')).render(
-        React19.createElement('background-player', { src, 'aspect-ratio': '16/9', paused: false, onstatechange: (event) => (window.react19States = [...(window.react19States ?? []), event.detail.state]) }),
+        React19.createElement('frugal-background-player', { src, 'aspect-ratio': '16/9', paused: false, onstatechange: (event) => (window.react19States = [...(window.react19States ?? []), event.detail.state]) }),
       );
 
       const { createApp, h } = await import('https://esm.sh/vue@3.5.13');
-      createApp({ render: () => h('background-player', { src, 'aspect-ratio': '16/9', paused: false }) }).mount('#vue');
+      createApp({ render: () => h('frugal-background-player', { src, 'aspect-ratio': '16/9', paused: false }) }).mount('#vue');
       window.frameworksReady = true;
     </script>
   </body>

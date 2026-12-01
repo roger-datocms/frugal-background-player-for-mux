@@ -1,12 +1,12 @@
 import { createElement, forwardRef, useEffect, useImperativeHandle, useRef, version, type HTMLAttributes, type ReactNode } from 'react';
-import { DEFAULT_TAG_NAME, defineBackgroundPlayer, type BackgroundPlayerElement } from './element.js';
-import { toAttributes, type DebugDetail, type ErrorDetail, type BackgroundPlayerProps, type StateChangeDetail } from './props.js';
+import { DEFAULT_TAG_NAME, defineFrugalBackgroundPlayer, type FrugalBackgroundPlayerElement } from './element.js';
+import { toAttributes, type DebugDetail, type ErrorDetail, type FrugalBackgroundPlayerOptions, type StateChangeDetail } from './props.js';
 
-export type { MaxResolution, BackgroundPlayerProps, StateChangeDetail, ErrorDetail, DebugDetail } from './props.js';
-export type { BackgroundPlayerElement } from './element.js';
+export type { MaxResolution, FrugalBackgroundPlayerOptions, StateChangeDetail, ErrorDetail, DebugDetail } from './props.js';
+export type { FrugalBackgroundPlayerElement } from './element.js';
 export type { PlayerState } from './controller.js';
 
-export type ReactBackgroundPlayerProps = BackgroundPlayerProps &
+export type FrugalBackgroundPlayerProps = FrugalBackgroundPlayerOptions &
   Omit<HTMLAttributes<HTMLElement>, 'onError' | 'children'> & {
     /** Placeholder shown until the poster loads, or content laid over the video. */
     children?: ReactNode;
@@ -17,21 +17,21 @@ export type ReactBackgroundPlayerProps = BackgroundPlayerProps &
     onDebug?: (detail: DebugDetail) => void;
   };
 
-defineBackgroundPlayer();
+defineFrugalBackgroundPlayer();
 
 /** React 18 writes `className` on a custom element as a `classname` attribute; React 19 writes `class`. */
 const isClassNameLiteral = Number.parseInt(version, 10) < 19;
 
 /**
- * `<background-player>` as a React component. The ref is the element itself, with `play()`, `pause()`,
+ * `<frugal-background-player>` as a React component. The ref is the element itself, with `play()`, `pause()`,
  * `state`, `video` and `stats`.
  */
-export const ReactBackgroundPlayer = forwardRef<BackgroundPlayerElement, ReactBackgroundPlayerProps>(
+export const FrugalBackgroundPlayer = forwardRef<FrugalBackgroundPlayerElement, FrugalBackgroundPlayerProps>(
   ({ onStateChange, onError, onDebug, className, ...props }, ref) => {
-    const element = useRef<BackgroundPlayerElement>(null);
+    const element = useRef<FrugalBackgroundPlayerElement>(null);
     // The listeners below stay attached for the element's lifetime and read the latest callbacks from here.
     const callbacks = useRef({ onStateChange, onError, onDebug });
-    useImperativeHandle(ref, () => element.current as BackgroundPlayerElement, []);
+    useImperativeHandle(ref, () => element.current as FrugalBackgroundPlayerElement, []);
 
     useEffect(() => {
       callbacks.current = { onStateChange, onError, onDebug };
@@ -59,4 +59,4 @@ export const ReactBackgroundPlayer = forwardRef<BackgroundPlayerElement, ReactBa
   },
 );
 
-ReactBackgroundPlayer.displayName = 'ReactBackgroundPlayer';
+FrugalBackgroundPlayer.displayName = 'FrugalBackgroundPlayer';

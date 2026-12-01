@@ -1,9 +1,9 @@
-# unofficial-smart-background-player-for-mux
+# frugal-background-player-for-mux
 
 > [!WARNING]
 > This player is currently in public alpha testing and not yet recommended for production use. If it's helpful, please try it and report any issues you find.
 
-`<background-player>` plays muted, looping background videos from [Mux](https://www.mux.com): heroes, sections and cards. It downloads far less than Mux Player. It loads a video only as the visitor nears it, and plays it only while on screen. It buffers a few seconds and keeps a loop in memory, so later passes download nothing.
+`<frugal-background-player>` plays muted, looping background videos from [Mux](https://www.mux.com): heroes, sections and cards. It downloads far less than Mux Player. It loads a video only as the visitor nears it, and plays it only while on screen. It buffers a few seconds and keeps a loop in memory, so later passes download nothing.
 
 Mux doesn't make or endorse this project.
 
@@ -11,7 +11,7 @@ Mux doesn't make or endorse this project.
 
 https://github.com/user-attachments/assets/2cc8c726-1aa4-4cd4-ac6d-7b0f90093aea
 
-| Scenario | Mux Player, DatoCMS defaults | `<background-player>` |
+| Scenario | Mux Player, DatoCMS defaults | `<frugal-background-player>` |
 |---|---|---|
 | Looping 62 s hero; the visitor scrolls on after a few seconds | 62 s billed · 20.9 MB | **15 s billed · 5.4 MB** |
 | The same hero; the visitor stays for 1.5 loops | 62 s billed · 20.9 MB | 62 s billed · 20.9 MB |
@@ -31,7 +31,7 @@ At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run
 ## Install
 
 ```sh
-npm install github:datocms/mux-smarter-background-video-player
+npm install github:datocms/frugal-background-player-for-mux
 ```
 
 Install with npm. Other package managers aren't supported.
@@ -39,18 +39,18 @@ Install with npm. Other package managers aren't supported.
 ## With any Mux video
 
 ```js
-import 'unofficial-smart-background-player-for-mux';
+import 'frugal-background-player-for-mux';
 ```
 
 ```html
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
-<background-player class="hero-video" playback-id="HERO_PLAYBACK_ID" priority></background-player>
+<frugal-background-player class="hero-video" playback-id="HERO_PLAYBACK_ID" priority></frugal-background-player>
 
 <!-- Below the fold: loads as it nears the viewport. -->
-<background-player class="feature-video" playback-id="FEATURE_PLAYBACK_ID"></background-player>
+<frugal-background-player class="feature-video" playback-id="FEATURE_PLAYBACK_ID"></frugal-background-player>
 ```
 
-Plain HTML needs the closing tag: browsers read `<background-player />` as an open tag. The framework components self-close as usual.
+Plain HTML needs the closing tag: browsers read `<frugal-background-player />` as an open tag. The framework components self-close as usual.
 
 ## With DatoCMS
 
@@ -87,17 +87,17 @@ Each example receives that response as `data`.
 ### React and Next.js
 
 ```jsx
-import { ReactBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/react';
+import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/react';
 
 export const HomePage = ({ data }) => {
   const { heroVideo, featureVideo } = data.homePage;
   return (
     <>
       {/* Hero, on screen at page load: `priority` loads it at once. */}
-      <ReactBackgroundPlayer className="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
+      <FrugalBackgroundPlayer className="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
 
       {/* Below the fold: loads as it nears the viewport. */}
-      <ReactBackgroundPlayer className="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
+      <FrugalBackgroundPlayer className="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
     </>
   );
 };
@@ -107,7 +107,7 @@ export const HomePage = ({ data }) => {
 
 ```vue
 <script setup>
-import { VueBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/vue';
+import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/vue';
 
 const { data } = defineProps(['data']);
 const { heroVideo, featureVideo } = data.homePage;
@@ -115,10 +115,10 @@ const { heroVideo, featureVideo } = data.homePage;
 
 <template>
   <!-- Hero, on screen at page load: `priority` loads it at once. -->
-  <VueBackgroundPlayer class="hero-video" :playback-id="heroVideo.video.muxPlaybackId" priority />
+  <FrugalBackgroundPlayer class="hero-video" :playback-id="heroVideo.video.muxPlaybackId" priority />
 
   <!-- Below the fold: loads as it nears the viewport. -->
-  <VueBackgroundPlayer class="feature-video" :playback-id="featureVideo.video.muxPlaybackId" />
+  <FrugalBackgroundPlayer class="feature-video" :playback-id="featureVideo.video.muxPlaybackId" />
 </template>
 ```
 
@@ -126,41 +126,41 @@ const { heroVideo, featureVideo } = data.homePage;
 
 ```svelte
 <script>
-  import { SvelteBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/svelte';
+  import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/svelte';
 
   let { data } = $props();
   let { heroVideo, featureVideo } = $derived(data.homePage);
 </script>
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
-<SvelteBackgroundPlayer class="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
+<FrugalBackgroundPlayer class="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
 
 <!-- Below the fold: loads as it nears the viewport. -->
-<SvelteBackgroundPlayer class="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
+<FrugalBackgroundPlayer class="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
 ```
 
 ### Astro
 
 ```astro
 ---
-import { AstroBackgroundPlayer } from 'unofficial-smart-background-player-for-mux/astro';
+import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/astro';
 
 const { heroVideo, featureVideo } = Astro.props.data.homePage;
 ---
 
 <!-- Hero, on screen at page load: `priority` loads it at once. -->
-<AstroBackgroundPlayer class="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
+<FrugalBackgroundPlayer class="hero-video" playbackId={heroVideo.video.muxPlaybackId} priority />
 
 <!-- Below the fold: loads as it nears the viewport. -->
-<AstroBackgroundPlayer class="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
+<FrugalBackgroundPlayer class="feature-video" playbackId={featureVideo.video.muxPlaybackId} />
 ```
 
 ## Styling
 
-Each component renders one `<background-player>` tag. It passes `class`, `style`, `id`, `aria-*` and `data-*` to that tag. A shadow root inside holds the poster and the video:
+Each component renders one `<frugal-background-player>` tag. It passes `class`, `style`, `id`, `aria-*` and `data-*` to that tag. A shadow root inside holds the poster and the video:
 
 ```
-<background-player class="hero-video">   ← your class and style
+<frugal-background-player class="hero-video">   ← your class and style
   #shadow-root
     <slot>                               ← your children: a placeholder until the poster loads
     <div class="sizer">                  ← height from `aspect-ratio`, if your CSS sets none
@@ -168,7 +168,7 @@ Each component renders one `<background-player>` tag. It passes `class`, `style`
     <video part="video">                 ← added near the viewport; fades in over the poster
     <div part="error">                   ← why the video can't play
     <button part="play">                 ← shown while the browser blocks autoplay
-</background-player>
+</frugal-background-player>
 ```
 
 - **Size the tag** like an image: width and height, `aspect-ratio`, or `position: absolute; inset: 0`. It is `display: block`.
@@ -259,10 +259,10 @@ When an engine fails, the element falls back to the browser's own players: nativ
 
 DatoCMS's `<VideoPlayer>` in [`react-datocms`](https://github.com/datocms/react-datocms/blob/master/docs/video-player.md), [`vue-datocms`](https://github.com/datocms/vue-datocms/tree/master/src/components/VideoPlayer) and [`datocms-svelte`](https://github.com/datocms/datocms-svelte/tree/main/src/lib/components/VideoPlayer) wraps [Mux Player](https://www.mux.com/player). Mux Player suits videos people choose to watch: controls, sound, captions, fullscreen, and a deep buffer.
 
-A background video differs. Nobody presses play, many visitors scroll past, and every delivered second bills. So `<background-player>` drives hls.js, the engine inside Mux Player, directly.
+A background video differs. Nobody presses play, many visitors scroll past, and every delivered second bills. So `<frugal-background-player>` drives hls.js, the engine inside Mux Player, directly.
 
 - **Use `<VideoPlayer>`** for videos people watch.
-- **Use `<background-player>`** for muted, looping decoration. A page can use both.
+- **Use `<frugal-background-player>`** for muted, looping decoration. A page can use both.
 
 Both import the same `hls.js` package, so a bundler ships it once. We checked with Mux Player 3.14.1, npm and esbuild.
 
@@ -270,7 +270,7 @@ Both import the same `hls.js` package, so a bundler ships it once. We checked wi
 
 Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). **It can't play DatoCMS videos:** it supports only fMP4 (Basic and Premium), and DatoCMS uses Plus (MPEG-TS). We read version 0.2.3 (April 2026) and ran it in Chromium, Firefox and WebKit.
 
-| | `@mux/mux-background-video` 0.2.3 | `<background-player>` |
+| | `@mux/mux-background-video` 0.2.3 | `<frugal-background-player>` |
 |---|---|---|
 | Comes as | Custom element, React | Custom element, React, Vue, Svelte, Astro |
 | Mux quality levels | Basic, Premium | Basic, Plus, Premium |
@@ -286,7 +286,7 @@ Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/
 Both replay a buffered loop from memory. On iPhones, Mux's element uses Safari's own HLS player, which ignores `max-resolution`.
 
 - **Pick Mux Background Video** for a hero from your own Basic or Premium Mux account, with sound or Mux Data.
-- **Pick `<background-player>`** for DatoCMS videos, videos below the fold, and pages with several videos.
+- **Pick `<frugal-background-player>`** for DatoCMS videos, videos below the fold, and pages with several videos.
 
 ## License
 

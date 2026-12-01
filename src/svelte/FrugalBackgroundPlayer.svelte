@@ -1,14 +1,14 @@
 <!--
-  `<background-player>` as a Svelte 5 component. Props are the element's attributes in camelCase.
+  `<frugal-background-player>` as a Svelte 5 component. Props are the element's attributes in camelCase.
   `onstatechange` receives the current state once mounted, then every change. `ondebug` gets fallbacks and failures
   when `debug` is on. `bind:element` gives the element.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { defineBackgroundPlayer } from '../element.js';
+  import { defineFrugalBackgroundPlayer } from '../element.js';
   import { toAttributes } from '../props.js';
 
-  defineBackgroundPlayer();
+  defineFrugalBackgroundPlayer();
 
   let { children, onstatechange, onerror, ondebug, element = $bindable(null), ...props } = $props();
 
@@ -33,4 +33,4 @@
   });
 </script>
 
-<background-player bind:this={element} {...attributes}>{@render children?.()}</background-player>
+<frugal-background-player bind:this={element} {...attributes}>{@render children?.()}</frugal-background-player>

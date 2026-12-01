@@ -13,7 +13,7 @@ test('@mux plays as a plain tag in HTML, React 18, React 19 and Vue 3', async ({
   await page.waitForFunction(() => (window as unknown as { frameworksReady?: boolean }).frameworksReady === true, null, { timeout: 60_000 });
   for (const host of ['html', 'react18', 'react19', 'vue']) {
     await expect
-      .poll(() => page.evaluate((host) => (document.querySelector(`#${host} background-player`) as HTMLElement & { state: string } | null)?.state, host), { message: host, timeout: 30_000 })
+      .poll(() => page.evaluate((host) => (document.querySelector(`#${host} frugal-background-player`) as HTMLElement & { state: string } | null)?.state, host), { message: host, timeout: 30_000 })
       .toBe('playing');
   }
   // React 19 attaches listeners for custom events declared as `on<event>` props.

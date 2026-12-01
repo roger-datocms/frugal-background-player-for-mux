@@ -8,9 +8,9 @@
   <a id="to-other" href="/other">Other page</a>
   <button id="toggle" onclick={() => (isPaused = !isPaused)}>Toggle</button>
   <output id="states">{states.join(' ')}</output>
-  <background-player id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority paused={isPaused} style="display: block; width: 100%; aspect-ratio: 16 / 9" onstatechange={(event) => states.push(event.detail.state)}>
+  <frugal-background-player id="hero" playback-id="4qfSFm8jFezaqtPKI6MUo6G9KiF4OKXK" priority paused={isPaused} style="display: block; width: 100%; aspect-ratio: 16 / 9" onstatechange={(event) => states.push(event.detail.state)}>
     <p id="overlay">Overlay text</p>
-  </background-player>
+  </frugal-background-player>
   <div style="height: 120vh"></div>
-  <background-player id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style="display: block; width: 100%; aspect-ratio: 16 / 9"></background-player>
+  <frugal-background-player id="below" playback-id="vv01yq8OwZWEmIm01WC9IePqR8fRPg8UMy" style="display: block; width: 100%; aspect-ratio: 16 / 9"></frugal-background-player>
 </main>

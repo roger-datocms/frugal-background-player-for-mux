@@ -22,7 +22,7 @@ const addFrame = async (page: Page, { origin = '', height = FRAME_HEIGHT } = {})
   );
   const frame = await (await page.waitForSelector('iframe')).contentFrame();
   if (!frame) throw new Error('The iframe has no frame');
-  await frame.waitForFunction(() => customElements.get('background-player') !== undefined);
+  await frame.waitForFunction(() => customElements.get('frugal-background-player') !== undefined);
   return frame;
 };
 

@@ -1,3 +1,3 @@
-import 'unofficial-smart-background-player-for-mux';
+import 'frugal-background-player-for-mux';
 
 export default defineNuxtPlugin(() => {});

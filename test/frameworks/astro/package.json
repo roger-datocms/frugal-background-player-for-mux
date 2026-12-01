@@ -4,6 +4,6 @@
   "type": "module",
   "dependencies": {
     "astro": "^7.4.8",
-    "unofficial-smart-background-player-for-mux": "file:../../.."
+    "frugal-background-player-for-mux": "file:../../.."
   }
 }

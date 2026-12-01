@@ -1,1 +1,1 @@
-export { default as AstroBackgroundPlayer } from './AstroBackgroundPlayer.astro';
+export { default as FrugalBackgroundPlayer } from './FrugalBackgroundPlayer.astro';

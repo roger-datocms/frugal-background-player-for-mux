@@ -27,13 +27,13 @@ const pageHtml = (engine) => `<!doctype html>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <style>html, body { margin: 0; } background-player { display: block; width: 100vw; height: 100vh; }</style>
-    <script type="module" src="/dist/standalone/background-player.js"></script>
+    <style>html, body { margin: 0; } frugal-background-player { display: block; width: 100vw; height: 100vh; }</style>
+    <script type="module" src="/dist/standalone/frugal-background-player.js"></script>
   </head>
   <body>
-    <background-player priority playback-id="${PLAYBACK_ID}"></background-player>
+    <frugal-background-player priority playback-id="${PLAYBACK_ID}"></frugal-background-player>
     <script>
-      const element = document.querySelector('background-player');
+      const element = document.querySelector('frugal-background-player');
       element.addEventListener('statechange', (event) => {
         if (event.detail.state === 'playing' && !window.playingAt) window.playingAt = performance.now();
       });
@@ -73,7 +73,7 @@ for (const profile of PROFILES) {
         frame: window.firstFrameAt,
         playing: window.playingAt,
         scriptBytes: performance.getEntriesByType('resource').filter((entry) => entry.name.includes('/dist/')).reduce((sum, entry) => sum + entry.encodedBodySize, 0),
-        engine: document.querySelector('background-player').stats?.engine,
+        engine: document.querySelector('frugal-background-player').stats?.engine,
       }));
       if (measured.engine !== engine) throw new Error(`asked for ${engine}, played with ${measured.engine}`);
       times[engine].frame.push(measured.frame);

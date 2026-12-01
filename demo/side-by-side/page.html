@@ -143,9 +143,9 @@
       }
 
       if (playerKind === 'smarter') {
-        await import('/dist/standalone/background-player.js');
+        await import('/dist/standalone/frugal-background-player.js');
         for (const record of records) {
-          const element = document.createElement('background-player');
+          const element = document.createElement('frugal-background-player');
           element.setAttribute('playback-id', IDS[record.slot.dataset.video]);
           if ('priority' in record.slot.dataset) element.setAttribute('priority', '');
           // ?max-resolution= lifts the element's 1080p default, for a comparison at equal picture quality.

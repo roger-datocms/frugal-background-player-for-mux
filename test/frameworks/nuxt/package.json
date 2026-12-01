@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "unofficial-smart-background-player-for-mux": "file:../../..",
+    "frugal-background-player-for-mux": "file:../../..",
     "nuxt": "^4.5.2",
     "vue": "^3.5.45"
   }

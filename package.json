@@ -1,5 +1,5 @@
 {
-  "name": "unofficial-smart-background-player-for-mux",
+  "name": "frugal-background-player-for-mux",
   "version": "0.2.0",
   "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and keeps loops in memory. With React, Vue, Svelte and Astro components.",
   "license": "Apache-2.0",
@@ -37,7 +37,7 @@
       "types": "./dist/astro/index.d.ts",
       "default": "./dist/astro/index.js"
     },
-    "./standalone": "./dist/standalone/background-player.js",
+    "./standalone": "./dist/standalone/frugal-background-player.js",
     "./package.json": "./package.json"
   },
   "files": [

@@ -78,7 +78,7 @@ test('with an unknown connection, restarts a preload at the better rendition bef
   await page.waitForTimeout(1500);
   expect(segments).toHaveLength(2);
   // The restarted rendition starts a few frames after the first one; the paused video must still hold a frame.
-  expect(await page.evaluate(() => document.querySelector('background-player')!.shadowRoot!.querySelector('video')!.readyState)).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(() => document.querySelector('frugal-background-player')!.shadowRoot!.querySelector('video')!.readyState)).toBeGreaterThanOrEqual(2);
 
   await scrollTo(page, top - 20);
   await waitForState(page, id, 'playing');
@@ -91,7 +91,7 @@ test('a loop that started low converges once to the better rendition, then downl
   test.slow();
   await openPage(page, { bandwidth: 'unknown' });
   const segments = trackSegments(page);
-  const key = `converge-${test.info().project.name}`;
+  const key = `converge-${test.info().project.name}-${Date.now()}`;
   const id = await addVideo(page, { src: cacheable(FIXTURES.loop10Cmaf, key), priority: true }, { style: 'width: 1200px; height: 675px;' });
   await waitForState(page, id, 'playing');
   const { stats } = await snapshot(page, id);
@@ -164,10 +164,10 @@ test('segments from the browser cache leave the bandwidth estimate alone', async
   test.skip((await snapshot(page, first)).stats?.engine === 'native', 'the browser downloads in native HLS');
   await expect.poll(async () => (await snapshot(page, first)).stats?.isFullyBuffered).toBe(true);
   // The next page starts from a known estimate, then finds every segment in the browser's cache.
-  await page.evaluate(() => sessionStorage.setItem('background-player:bandwidth', '2000000'));
+  await page.evaluate(() => sessionStorage.setItem('frugal-background-player:bandwidth', '2000000'));
   await page.goto('/test/pages/blank.html');
   const second = await addVideo(page, { src: cacheable(FIXTURES.loop10Cmaf), priority: true });
   await waitForState(page, second, 'playing');
   await expect.poll(async () => (await snapshot(page, second)).stats?.isFullyBuffered).toBe(true);
-  expect(await page.evaluate(() => sessionStorage.getItem('background-player:bandwidth'))).toBe('2000000');
+  expect(await page.evaluate(() => sessionStorage.getItem('frugal-background-player:bandwidth'))).toBe('2000000');
 });

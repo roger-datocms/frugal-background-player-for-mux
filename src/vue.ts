@@ -1,21 +1,21 @@
 import { defineComponent, h, onBeforeUnmount, onMounted, shallowRef, type PropType } from 'vue';
-import { DEFAULT_TAG_NAME, defineBackgroundPlayer, type BackgroundPlayerElement } from './element.js';
+import { DEFAULT_TAG_NAME, defineFrugalBackgroundPlayer, type FrugalBackgroundPlayerElement } from './element.js';
 import { toAttributes, type DebugDetail, type ErrorDetail, type MaxResolution, type StateChangeDetail } from './props.js';
 
-export type { MaxResolution, BackgroundPlayerProps, StateChangeDetail, ErrorDetail, DebugDetail } from './props.js';
-export type { BackgroundPlayerElement } from './element.js';
+export type { MaxResolution, FrugalBackgroundPlayerOptions, StateChangeDetail, ErrorDetail, DebugDetail } from './props.js';
+export type { FrugalBackgroundPlayerElement } from './element.js';
 export type { PlayerState } from './controller.js';
 
-defineBackgroundPlayer();
+defineFrugalBackgroundPlayer();
 
 const stringOrNumber = [String, Number] as PropType<string | number>;
 
 /**
- * `<background-player>` as a Vue component. Needs no `isCustomElement` setting. Emits `state-change` (with
+ * `<frugal-background-player>` as a Vue component. Needs no `isCustomElement` setting. Emits `state-change` (with
  * the current state once mounted, then on every change) and `error`. A template ref exposes `element`.
  */
-export const VueBackgroundPlayer = defineComponent({
-  name: 'VueBackgroundPlayer',
+export const FrugalBackgroundPlayer = defineComponent({
+  name: 'FrugalBackgroundPlayer',
   props: {
     playbackId: String,
     src: String,
@@ -47,7 +47,7 @@ export const VueBackgroundPlayer = defineComponent({
     debug: (_detail: DebugDetail) => true,
   },
   setup(props, { emit, slots, expose }) {
-    const element = shallowRef<BackgroundPlayerElement | null>(null);
+    const element = shallowRef<FrugalBackgroundPlayerElement | null>(null);
     expose({ element });
 
     const handleStateChange = (event: Event): void => emit('stateChange', (event as CustomEvent<StateChangeDetail>).detail);
