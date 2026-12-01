@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 478" width="880" height="478" role="img" aria-labelledby="title desc">
+  <title id="title">A video below the fold: Mux Background Video starts downloading at page load, frugal-background-player only as the visitor nears it</title>
+  <desc id="desc">A timeline in four steps for two players. Page loads with the video far below the fold: Mux Background Video 0.2.3 starts loading at once and buffers 15 seconds ahead; frugal-background-player downloads nothing. The visitor scrolls to within two viewports: Mux Background Video keeps the video paused in Chromium with 15 seconds buffered, while in Firefox and WebKit it plays unseen and loads the whole loop; frugal-background-player downloads the first segment and waits, paused. Video on screen, first pass of the loop: Mux Background Video plays and buffers 15 seconds ahead; frugal-background-player plays once half on screen and buffers 10 seconds ahead. Later passes: both replay the loop from memory and download nothing. Mux Background Video plays Mux Basic and Premium videos only, so not DatoCMS videos; frugal-background-player plays Basic, Plus (DatoCMS) and Premium videos.</desc>
+  <style>
+    .card { fill: #ffffff; stroke: #d1d9e0; }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .title { font-size: 20px; font-weight: 600; }
+    .lane { font-size: 16px; font-weight: 600; }
+    .value { font-size: 18px; font-weight: 700; }
+    .body { font-size: 14px; }
+    .muted { font-size: 14px; fill: #59636e; }
+    .small { font-size: 13px; fill: #59636e; }
+    .mux { fill: #f47230; }
+    .ours { fill: #257de0; }
+    .mux-soft { fill: #f47230; fill-opacity: 0.35; }
+    .empty { fill: none; stroke: #8c959f; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    .idle { stroke: #8c959f; stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; }
+    .rule { stroke: #d1d9e0; stroke-width: 1; }
+    .marker { stroke: #1f2328; stroke-width: 2; }
+    .frame { fill: none; stroke: #59636e; stroke-width: 1.5; }
+    .page { fill: none; stroke: #8c959f; stroke-width: 1; stroke-dasharray: 2 3; }
+    .video { fill: #59636e; }
+    .on-fill { fill: #ffffff; font-weight: 600; font-size: 13px; }
+    @media (prefers-color-scheme: dark) {
+      .card { fill: #161b22; stroke: #3d444d; }
+      text { fill: #f0f6fc; }
+      .muted, .small { fill: #9198a1; }
+      .mux, .mux-soft { fill: #e76624; }
+      .ours { fill: #338ced; }
+      .empty, .idle { stroke: #656c76; }
+      .rule { stroke: #3d444d; }
+      .marker { stroke: #f0f6fc; }
+      .frame { stroke: #9198a1; }
+      .page { stroke: #656c76; }
+      .video { fill: #9198a1; }
+      .on-fill { fill: #ffffff; }
+    }
+  </style>
+  <rect class="card" x="0.5" y="0.5" width="879" height="477" rx="10"/>
+  <text class="title" x="32" y="40">A video below the fold: when each player downloads</text>
+  <rect class="page" x="32" y="74" width="40" height="62"/>
+  <rect class="frame" x="32" y="74" width="40" height="30" rx="2"/>
+  <rect class="video" x="38" y="120" width="28" height="14" rx="2"/>
+  <text class="lane" x="84" y="88">Page loads</text>
+  <text class="small" x="84" y="106">Video far below</text>
+  <rect class="page" x="236" y="74" width="40" height="46"/>
+  <rect class="frame" x="236" y="74" width="40" height="30" rx="2"/>
+  <rect class="video" x="242" y="104" width="28" height="14" rx="2"/>
+  <text class="lane" x="288" y="88">Scrolling down</text>
+  <text class="small" x="288" y="106">Within two viewports</text>
+  <rect class="page" x="440" y="74" width="40" height="30"/>
+  <rect class="frame" x="440" y="74" width="40" height="30" rx="2"/>
+  <rect class="video" x="446" y="82" width="28" height="14" rx="2"/>
+  <text class="lane" x="492" y="88">Video on screen</text>
+  <text class="small" x="492" y="106">First pass of the loop</text>
+  <rect class="page" x="644" y="74" width="40" height="30"/>
+  <rect class="frame" x="644" y="74" width="40" height="30" rx="2"/>
+  <rect class="video" x="650" y="82" width="28" height="14" rx="2"/>
+  <text class="lane" x="696" y="88">Still on screen</text>
+  <text class="small" x="696" y="106">Later passes</text>
+  <line class="rule" x1="32" y1="140" x2="848" y2="140"/>
+
+  <text class="lane" x="32" y="172">Mux Background Video 0.2.3</text>
+  <text class="small" x="848" y="172" text-anchor="end">Mux Basic and Premium videos only, so not DatoCMS videos</text>
+  <rect class="mux" x="32" y="184" width="192" height="22" rx="4"/>
+  <rect class="mux-soft" x="236" y="184" width="192" height="22" rx="4"/>
+  <rect class="mux" x="440" y="184" width="192" height="22" rx="4"/>
+  <line class="idle" x1="646" y1="195" x2="834" y2="195"/>
+  <text class="body" x="32" y="228">Starts loading at once, on screen or not</text>
+  <text class="small" x="32" y="246">Chromium: buffers 15 s; the video stays paused off screen</text>
+  <text class="small" x="32" y="264">Firefox, WebKit: plays unseen and loads the whole loop</text>
+  <text class="body" x="440" y="228">Plays</text>
+  <text class="small" x="440" y="246">Buffers 15 s ahead</text>
+  <text class="body" x="644" y="228">Replays from memory</text>
+  <text class="small" x="644" y="246">No download</text>
+  <line class="rule" x1="32" y1="298" x2="848" y2="298"/>
+
+  <text class="lane" x="32" y="330">&lt;frugal-background-player&gt;</text>
+  <text class="small" x="848" y="330" text-anchor="end">Mux Basic, Plus (DatoCMS) and Premium videos</text>
+  <line class="idle" x1="34" y1="353" x2="222" y2="353"/>
+  <rect class="ours" x="236" y="342" width="44" height="22" rx="4"/>
+  <line class="idle" x1="288" y1="353" x2="426" y2="353"/>
+  <rect class="ours" x="440" y="342" width="192" height="22" rx="4"/>
+  <line class="idle" x1="646" y1="353" x2="834" y2="353"/>
+  <text class="body" x="32" y="386">Nothing</text>
+  <text class="body" x="236" y="386">The first segment</text>
+  <text class="small" x="236" y="404">Then it waits, paused</text>
+  <text class="body" x="440" y="386">Plays once half on screen</text>
+  <text class="small" x="440" y="404">Buffers 10 s ahead</text>
+  <text class="body" x="644" y="386">Replays from memory</text>
+  <text class="small" x="644" y="404">No download: the loader stops</text>
+
+  <line class="rule" x1="32" y1="430" x2="848" y2="430"/>
+  <rect class="ours" x="32" y="445" width="12" height="12" rx="3"/><rect class="mux" x="48" y="445" width="12" height="12" rx="3"/>
+  <text class="small" x="68" y="456">Downloading: billed as streaming time</text>
+  <rect class="mux-soft" x="340" y="445" width="12" height="12" rx="3"/>
+  <text class="small" x="360" y="456">Firefox and WebKit only</text>
+  <line class="idle" x1="540" y1="451" x2="570" y2="451"/>
+  <text class="small" x="580" y="456">No download</text>
+</svg>

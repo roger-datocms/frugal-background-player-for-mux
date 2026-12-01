@@ -9,6 +9,8 @@ Mux doesn't make or endorse this project.
 
 ## Side by side with Mux Player
 
+![A 62-second hero the visitor scrolls past after 8 seconds. Mux Player downloads the whole video: 62 s billed. frugal-background-player downloads the first 15 s and never requests the rest.](docs/images/hero-scrolled-past.svg)
+
 https://github.com/user-attachments/assets/2cc8c726-1aa4-4cd4-ac6d-7b0f90093aea
 
 | Scenario | Mux Player, DatoCMS defaults | `<frugal-background-player>` |
@@ -27,6 +29,10 @@ At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run
 - **Megabytes** follow quality. We pick the smallest rendition that fills the box, so the video starts sooner. Up to 1080p, quality doesn't change billing.
 - **Quality** follows the connection during a loop's first pass. If part of the loop came in lower than the connection turned out to sustain, those few seconds are fetched again once, so the whole loop plays at one quality.
 - **Above 1080p**, DatoCMS bills every second three times. So we stop at 1080p unless you set `max-resolution`.
+
+Mux's own background element starts downloading at page load, wherever the video sits. More in [Compared with Mux Background Video](#compared-with-mux-background-video).
+
+![A video below the fold, step by step. Mux Background Video starts loading at page load, and in Firefox and WebKit loads the whole loop unseen. frugal-background-player downloads nothing until the video is within two viewports, then one segment, and the rest while it plays on screen. Both replay later passes from memory.](docs/images/below-the-fold.svg)
 
 ## Install
 
