@@ -75,9 +75,9 @@ test('keeps the player however far away, and plays on without downloading anythi
   await waitForState(page, id, 'playing');
   // It resumes where it stopped, from what it already holds.
   expect((await snapshot(page, id)).currentTime).toBeGreaterThanOrEqual(away.currentTime);
+  test.skip(away.stats?.engine === 'native', 'the browser controls downloads in native HLS');
   await page.waitForTimeout(1000);
   expect(segments.length).toBe(countWhileAway);
-  test.skip(away.stats?.engine === 'native', 'the browser controls downloads in native HLS');
   await waitForTime(page, id, away.currentTime + 6);
   const fetched = segments.map((segment) => `${segment.rendition}/${segment.index}`);
   expect(new Set(fetched).size).toBe(fetched.length);

@@ -1,8 +1,9 @@
 // Static server for the tests and the demo. Serves the repository root.
 //   /slow/<kbps>/<path>   the same file, throttled to that many kilobits per second
+//   /slow/<kbps>@<n,m>/<path>  the same, but only segments n and m are throttled
 //   /missing/...          always 404
 //   /cached/<path>        the same file, with segments cacheable for a week as Mux serves them
-//   /cached-<key>/<path>  the same, and counts what the server really sends; /deliveries/<key> returns the counts
+//   /cached-<key>/<path>  the same, and counts the segments sent in full; /deliveries/<key> returns the counts
 // Otherwise responses are never cached, so every re-request of a segment is visible to the tests. JavaScript is gzipped, as
 // production hosts serve it, so script sizes and timings measured here hold elsewhere.
 import { spawn } from 'node:child_process';
@@ -68,13 +69,20 @@ createServer((request, response) => {
   const isCacheable = Boolean(cached);
   if (cached) path = cached[2];
   const key = cached?.[1];
+  // Counted once sent in full: a download the player abandons halfway (hls.js's emergency switch down) isn't.
   if (key && /\.(ts|m4s)$/.test(path)) {
-    const counts = deliveries.get(key) ?? {};
-    counts[path] = (counts[path] ?? 0) + 1;
-    deliveries.set(key, counts);
+    const countedPath = path;
+    response.on('finish', () => {
+      const counts = deliveries.get(key) ?? {};
+      counts[countedPath] = (counts[countedPath] ?? 0) + 1;
+      deliveries.set(key, counts);
+    });
   }
-  const slow = path.match(/^\/slow\/(\d+)(\/.*)$/);
-  if (slow) path = slow[2];
+  const slowMatch = path.match(/^\/slow\/(\d+)(?:@([\d,]+))?(\/.*)$/);
+  if (slowMatch) path = slowMatch[3];
+  const segment = path.match(/seg(\d+)\.(?:ts|m4s)$/)?.[1];
+  // Without a list, every file is throttled; with one, only those segments.
+  const slow = slowMatch && (!slowMatch[2] || (segment !== undefined && slowMatch[2].split(',').includes(segment))) ? slowMatch : null;
   const file = normalize(join(ROOT, path === '/' ? '/demo/index.html' : path));
   let size;
   try {

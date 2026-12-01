@@ -137,24 +137,31 @@ test('when the connection slows after the first segment, steps down without stal
   expect(await longestStall()).toBeLessThan(2000);
 });
 
-test('a dip in the middle of the loop is repaired once the connection recovers', async ({ page }) => {
+test('a dip in the middle of the loop is repaired once the connection recovers, from the browser cache', async ({ page }) => {
   test.slow();
-  // Segments 1 and 2 arrive slowly; everything else at full speed.
-  await throttle(page, /\/v\d+\/seg[12]\.ts/, 600);
   await openPage(page, { bandwidth: 50_000_000 });
   const segments = trackSegments(page);
-  const id = await addVideo(page, { src: cacheable(FIXTURES.loop30), priority: true }, { style: 'width: 1200px; height: 675px;' });
+  // The server sends segments 1 and 2 slowly, everything else at full speed. No page.route: it would turn the
+  // browser's cache off.
+  const key = `dip-${test.info().project.name}-${Date.now()}`;
+  const src = `/cached-${key}/slow/600@1,2${FIXTURES.loop30}`;
+  const id = await addVideo(page, { src, priority: true }, { style: 'width: 1200px; height: 675px;' });
   await waitForState(page, id, 'playing');
   const { stats } = await snapshot(page, id);
   test.skip(stats?.engine === 'native', 'rendition choice belongs to the browser in native HLS');
+  const longestStall = await trackLongestStall(page, id);
   await expect.poll(async () => (await snapshot(page, id)).stats?.isFullyBuffered, { timeout: 90_000 }).toBe(true);
   const requested = distinct(segments);
-  // Every segment ends at the top rendition; each one was requested at most twice (once low, once repaired).
+  // Every segment ends at the top rendition.
   for (let index = 0; index < 6; index += 1) expect(requested).toContain(`v2/${index}`);
-  for (let index = 0; index < 6; index += 1) expect(requested.filter((name) => name.endsWith(`/${index}`)).length).toBeLessThanOrEqual(2);
   const settled = segments.length;
   await page.waitForTimeout(10_000);
   expect(segments).toHaveLength(settled);
+  // The server sent each file once: the refills came from the browser's cache, as they would from Mux's.
+  const sent = await deliveries(page, key);
+  expect(Object.entries(sent).filter(([, count]) => count > 1)).toEqual([]);
+  // Nothing under the playhead was dropped: the only pauses are the wrap's.
+  expect(await longestStall()).toBeLessThan(500);
 });
 
 test('segments from the browser cache leave the bandwidth estimate alone', async ({ page }) => {
