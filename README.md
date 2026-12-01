@@ -1,4 +1,4 @@
-# frugal-background-player-for-mux
+# @datocms/frugal-background-player-for-mux
 
 > [!WARNING]
 > This player is currently in public alpha testing and not yet recommended for production use. If it's helpful, please try it and report any issues you find.
@@ -71,7 +71,7 @@ At 1,000 visits like the first row: 250 streaming minutes against 1,035. One run
 ## Install
 
 ```sh
-npm install github:datocms/frugal-background-player-for-mux
+npm install @datocms/frugal-background-player-for-mux
 ```
 
 Install with npm. Other package managers aren't supported.
@@ -79,7 +79,7 @@ Install with npm. Other package managers aren't supported.
 ## With any Mux video, without DatoCMS
 
 ```js
-import 'frugal-background-player-for-mux';
+import '@datocms/frugal-background-player-for-mux';
 ```
 
 ```html
@@ -133,7 +133,7 @@ Each example receives that response as `data`.
 ### React and Next.js
 
 ```jsx
-import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/react';
+import { FrugalBackgroundPlayer } from '@datocms/frugal-background-player-for-mux/react';
 
 export const HomePage = ({ data }) => {
   const { heroVideo, featureVideo } = data.homePage;
@@ -153,7 +153,7 @@ export const HomePage = ({ data }) => {
 
 ```vue
 <script setup>
-import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/vue';
+import { FrugalBackgroundPlayer } from '@datocms/frugal-background-player-for-mux/vue';
 
 const { data } = defineProps(['data']);
 const { heroVideo, featureVideo } = data.homePage;
@@ -172,7 +172,7 @@ const { heroVideo, featureVideo } = data.homePage;
 
 ```svelte
 <script>
-  import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/svelte';
+  import { FrugalBackgroundPlayer } from '@datocms/frugal-background-player-for-mux/svelte';
 
   let { data } = $props();
   let { heroVideo, featureVideo } = $derived(data.homePage);
@@ -189,7 +189,7 @@ const { heroVideo, featureVideo } = data.homePage;
 
 ```astro
 ---
-import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/astro';
+import { FrugalBackgroundPlayer } from '@datocms/frugal-background-player-for-mux/astro';
 
 const { heroVideo, featureVideo } = Astro.props.data.homePage;
 ---

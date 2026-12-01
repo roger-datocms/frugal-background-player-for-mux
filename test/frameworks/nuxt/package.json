@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "frugal-background-player-for-mux": "file:../../..",
+    "@datocms/frugal-background-player-for-mux": "file:../../..",
     "nuxt": "^4.5.2",
     "vue": "^3.5.45"
   }

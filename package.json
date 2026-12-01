@@ -1,8 +1,19 @@
 {
-  "name": "frugal-background-player-for-mux",
-  "version": "0.2.0",
+  "name": "@datocms/frugal-background-player-for-mux",
+  "version": "0.3.0",
   "description": "A custom element for muted, looping background videos on Mux that loads late, buffers little, and keeps loops in memory. With React, Vue, Svelte and Astro components.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/datocms/frugal-background-player-for-mux.git"
+  },
+  "homepage": "https://github.com/datocms/frugal-background-player-for-mux#readme",
+  "bugs": {
+    "url": "https://github.com/datocms/frugal-background-player-for-mux/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -41,10 +52,12 @@
     "./package.json": "./package.json"
   },
   "files": [
-    "dist",
     "README.md",
     "LICENSE",
-    "NOTICE"
+    "NOTICE",
+    "dist",
+    "!dist/standalone/*.map",
+    "!dist/standalone/*.map"
   ],
   "sideEffects": [
     "./dist/index.js",

@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/vue';
+import { FrugalBackgroundPlayer } from '@datocms/frugal-background-player-for-mux/vue';
 
 const isPaused = ref(false);
 const states = ref([]);

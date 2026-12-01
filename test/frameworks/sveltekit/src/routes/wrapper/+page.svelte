@@ -1,5 +1,5 @@
 <script>
-  import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/svelte';
+  import { FrugalBackgroundPlayer } from '@datocms/frugal-background-player-for-mux/svelte';
 
   let isPaused = $state(false);
   let states = $state([]);

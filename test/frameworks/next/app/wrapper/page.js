@@ -1,4 +1,4 @@
-import { FrugalBackgroundPlayer } from 'frugal-background-player-for-mux/react';
+import { FrugalBackgroundPlayer } from '@datocms/frugal-background-player-for-mux/react';
 import { WrapperDemo } from './demo';
 
 // A server component renders the second video directly: the wrapper is a client component.

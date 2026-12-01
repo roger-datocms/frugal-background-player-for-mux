@@ -248,7 +248,7 @@ const coverageHtml = (safari) => `
         ${safari ? (safari.platforms.some(({ key }) => key === 'macos') ? '' : 'A comparison with Mux Player in desktop Safari<br>') : 'A Safari comparison with Mux Player in this video<br>'}
         A check of the billed estimate against Mux's delivery report<br>
         No sound, controls, captions, live streams or signed playback<br>
-        Version 0.2, public alpha, not on npm</div>
+        Version 0.3, public alpha, on npm</div>
     </div>
   </body>`;
 

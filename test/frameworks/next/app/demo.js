@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import 'frugal-background-player-for-mux';
+import '@datocms/frugal-background-player-for-mux';
 
 const style = { display: 'block', width: '100%', aspectRatio: '16 / 9' };
 
