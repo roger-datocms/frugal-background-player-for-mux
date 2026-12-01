@@ -3,11 +3,49 @@
 > [!WARNING]
 > This player is currently in public alpha testing and not yet recommended for production use. If it's helpful, please try it and report any issues you find.
 
-`<frugal-background-player>` plays muted, looping background videos from [Mux](https://www.mux.com): heroes, sections and cards. It downloads far less than Mux Player. It loads a video only as the visitor nears it, and plays it only while on screen. It buffers a few seconds and keeps a loop in memory, so later passes download nothing.
+This is an alternative, **unofficial** video player for [Mux](https://www.mux.com/) HLS videos built with one purpose for one specific use case only: It conserves billed usage seconds during autoplayed, looping background videos. Mux doesn't make or endorse this project.
 
-Mux doesn't make or endorse this project.
+## What does Frugal Background Player do?
 
-## Side by side with Mux Player
+It tries to conserve billed Mux usage seconds by intelligently:
+
+* Limiting how much to buffer ahead (10 seconds by default, configurable; 2 secs while paused)
+* Waiting to pre-buffer clips until they are ~2 viewports away
+* Plays only while the clip is on-screen in an active tab. Pauses again once it's off-screen.
+* Keeping a whole loop in memory (up to 128 MB by default, 64 MB on iPhones), so it's not re-downloaded on later passes (subject to browser memory management)
+* Working around Chrome, Firefox and Safari quirks so loops stay in memory and play without stalls
+* (For bandwidth conservation and UX) Limiting the max video resolution, up to 4K, to what would actually make sense in a given DOM container size, based on the device's DPR
+
+## Compared to other players
+
+The regular [Mux Player](https://github.com/muxinc/elements/tree/main/packages/mux-player) is great for long-form videos that visitors intentionally watch, but its buffering behaviors are tailored to that use case. Mux has their own [Background Player](https://github.com/muxinc/mux-background-video), similar in intent to this one, but ours goes a bit further.
+
+| | (Ours) Frugal Background Player | Mux Player | Mux Background Player | hls.js |
+| --- | --- | --- | --- | --- |
+| Pre-buffering | One segment only. Only starts when element is ~2 viewports away. | Depends on `preload`:<br />`auto`: larger of 30 seconds or 60 MB worth; in Safari, the browser decides<br /><br />`metadata`: 1 sec [^pre] | At page load, on screen or not [^mbv] | Starts on attach: larger of 30 s or 60 MB worth [^api] |
+| Playback start | Once half on screen, in a visible tab | Manual or when the page plays it [^idx] | Autoplay at load [^mbv] | When the page calls `play()` |
+| Buffering after start | 10 seconds<br />(2 secs while paused) | hls.js default: 30 s, or 60 MB worth if longer (up to 600 s) [^idx] [^api] | 15 s, on-screen or off [^mbv] | 30 s, or 60 MB worth if longer (up to 600 s) [^api] |
+| Playback auto-pause | Off screen and in hidden tabs | No [^idx] | No [^mbv] | No |
+| Caching downloaded segments | Whole loop up to 128 MB (64 MB on iPhone); downloads stop | 30 s back buffer: longer loops download again [^idx] | Replays from memory [^mbv] | Keeps everything (`backBufferLength: Infinity`), keeps loading [^api] |
+| Mux video quality levels (Basic, Premium: fMP4; Plus: MPEG-TS) | Basic, Plus, Premium | Basic, Plus, Premium [^hls] | Basic, Premium [^mbvgh]<br />No Plus support. Uses its own microengine. | Basic, Plus, Premium [^hls] |
+| Automatic resolution selection | Smallest that fills the box × DPR, up to 2160p | hls.js by bandwidth, capped to player size; drops on frame loss [^idx] | Fixed: highest within `max-resolution` [^mbv] | By bandwidth; size cap off by default [^api] |
+| Quality normalization based on dynamic connection speed | Once, after the first pass: low segments fetched again at the proven quality | No | One fixed rendition [^mbv] | No; re-fetches behind each up-switch on a loop [^adr] |
+
+[^pre]: [playback-core `preload.ts`](https://github.com/muxinc/elements/blob/main/packages/playback-core/src/preload.ts)
+[^idx]: [playback-core `index.ts`](https://github.com/muxinc/elements/blob/main/packages/playback-core/src/index.ts): `backBufferLength: 30`, `capLevelOnFPSDrop: true`, size cap on by default, `useNative()`, no IntersectionObserver
+[^api]: [hls.js API docs](https://github.com/video-dev/hls.js/blob/master/docs/API.md)
+[^hls]: [hls.js README](https://github.com/video-dev/hls.js#readme)
+[^mbv]: Mux Background Video 0.2.3 (April 2026), which we read and ran in Chromium, Firefox and WebKit
+[^mbvgh]: [mux-background-video README](https://github.com/muxinc/mux-background-video)
+[^adr]: [Our convergence decision record](docs/adr/2026-11-25-a-kept-loop-converges-once-to-the-best-proven-quality.md) (hls.js's `loopBackBufferFlush`)
+
+Which to use:
+
+- **Mux Player** (DatoCMS's `<VideoPlayer>` in [`react-datocms`](https://github.com/datocms/react-datocms/blob/master/docs/video-player.md), [`vue-datocms`](https://github.com/datocms/vue-datocms/tree/master/src/components/VideoPlayer) and [`datocms-svelte`](https://github.com/datocms/datocms-svelte/tree/main/src/lib/components/VideoPlayer)) for videos people watch: controls, sound, captions, fullscreen.
+- **Mux Background Video** (~4 kB, no dependencies) for a hero from your own Basic or Premium Mux account, with sound or Mux Data.
+- **Frugal Background Player** (~6 kB, plus hls.js) for muted loops: DatoCMS videos, videos below the fold, pages with several videos. A page can also use Mux Player: both import the same `hls.js`, so a bundler ships it once (checked with Mux Player 3.14.1, npm and esbuild).
+
+## Measured against Mux Player
 
 ![A 62-second hero the visitor scrolls past after 8 seconds. Mux Player downloads the whole video: 62 s billed. frugal-background-player downloads the first 15 s and never requests the rest.](docs/images/hero-scrolled-past.svg)
 
@@ -20,19 +58,19 @@ https://github.com/user-attachments/assets/2cc8c726-1aa4-4cd4-ac6d-7b0f90093aea
 | A video three screens down | 11 s billed · 3.0 MB | **11 s billed · 1.1 MB** |
 | Four card videos, on screen at load | 116 s billed · 13.7 MB | **84 s billed · 7.9 MB** |
 | Four card videos, three screens down | 121 s billed · 14.6 MB | **79 s billed · 7.7 MB** |
-| 4K source, both up to 2160p | 164 s billed · 28.0 MB | **104 s billed · 17.8 MB** |
-| 4K source, default settings (ours stops at 1080p) | 164 s billed · 28.0 MB | **40 s billed · 5.8 MB** |
+| 4K source, default settings (both up to 2160p) | 164 s billed · 28.0 MB | **104 s billed · 17.8 MB** |
+| 4K source, ours with `max-resolution="1080p"` | 164 s billed · 28.0 MB | **40 s billed · 5.8 MB** |
 
-At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run in Chromium, "Fast 4G", phone-sized page (`npm run demo-video`).
-
-- **Billed seconds:** every second Mux delivers, watched or not, counts as DatoCMS streaming time. We cut them by loading late, buffering little, pausing off screen and keeping loops in memory.
-- **Megabytes** follow quality. We pick the smallest rendition that fills the box, so the video starts sooner. Up to 1080p, quality doesn't change billing.
-- **Quality** follows the connection during a loop's first pass. If part of the loop came in lower than the connection turned out to sustain, those few seconds are fetched again once, so the whole loop plays at one quality.
-- **Above 1080p**, DatoCMS bills every second three times. So we stop at 1080p unless you set `max-resolution`.
-
-Mux's own background element starts downloading at page load, wherever the video sits. More in [Compared with Mux Background Video](#compared-with-mux-background-video).
+At 1,000 visits like the first row: 1,035 streaming minutes against 250. One run in Chromium, "Fast 4G", phone-sized page (`npm run demo-video`). Every second Mux delivers, watched or not, counts as DatoCMS streaming time. Up to 1080p, quality changes megabytes, not billing; above 1080p, DatoCMS bills every second three times. 4K is already opt-in in DatoCMS, so the player takes it whenever the box needs it. Set `max-resolution="1080p"` to stop there.
 
 ![A video below the fold, step by step. Mux Background Video starts loading at page load, and in Firefox and WebKit loads the whole loop unseen. frugal-background-player downloads nothing until the video is within two viewports, then one segment, and the rest while it plays on screen. Both replay later passes from memory.](docs/images/below-the-fold.svg)
+
+## How it works
+
+* The player is a thin wrapper over the [HLS.js](https://github.com/video-dev/hls.js/) playback engine, the same one used by the Mux Player.
+* We use tested & tweaked parameters to create a set of sane defaults that minimize unnecessary buffering. The parameters were measured on Chrome, Firefox, and Safari on desktop and mobile (iOS and Android) under different connection speeds.
+* Viewport detection is done via the standard [IntersectionObserver](https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API) API
+* Buffering behavior is our own logic on top of HLS.js's [Fine Tuning parameters](https://github.com/video-dev/hls.js/blob/master/docs/API.md)
 
 ## Install
 
@@ -215,13 +253,13 @@ Components take the same options in camelCase, with the types below: `playbackId
 | `respect-reduced-motion` | Boolean | Default: off, plays for every visitor<br>`true`: poster only, no video, for visitors who prefer reduced motion |
 | `respect-save-data` | Boolean | Default: off, plays for every visitor<br>`true`: poster only, no video, for visitors who asked to save data |
 | `hide-error-message` | Boolean | Default: off. When every fallback failed, the poster shows why<br>`true`: no message on the element. The `error` event still fires |
-| `max-resolution` | String | Default: `'1080p'`<br>`'270p'`, `'360p'`, `'480p'`, `'540p'`, `'720p'`, `'1440p'`, `'2160p'`<br>Above 1080p, DatoCMS bills seconds 3× |
+| `max-resolution` | String | Default: `'2160p'`<br>`'270p'`, `'360p'`, `'480p'`, `'540p'`, `'720p'`, `'1080p'`, `'1440p'`<br>Above 1080p, DatoCMS bills seconds 3× |
 | `preload` | String | Default: preloads the first segment near the viewport<br>`'none'`: fetches only the playlist until visible |
 | `buffer` | Number (seconds) | Default: `10`<br>`1` or more, e.g. `15`<br>How far ahead to buffer while playing |
 | `mount-margin` | String or number | Default: `'200%'`<br>e.g. `2` (viewports) or `'800px'`<br>How near the viewport the player loads |
 | `unload-margin` | String or number | Default: players stay loaded<br>Like `mount-margin`, e.g. `'400%'`<br>How far away the player unloads. It downloads again on return |
 | `play-threshold` | Number | Default: `0.5`<br>`0.01` to `1`, e.g. `0.75`<br>Share of the element on screen needed to play |
-| `max-loop-memory` | Number (megabytes) | Default: `64`<br>e.g. `128`<br>Larger loops download again on each pass |
+| `max-loop-memory` | Number (megabytes) | Default: `128`, `64` on iPhones<br>e.g. `96`<br>Larger loops download again on each pass |
 | `custom-domain` | String | Default: `'mux.com'`<br>Your Mux custom domain, e.g. `'video.example.com'` |
 | `debug` | Boolean | Default: off<br>`true`: changes nothing, adds information: logs to `console.debug`, shows every fallback on the element, and fires `debug` events |
 
@@ -260,39 +298,6 @@ When an engine fails, the element falls back to the browser's own players: nativ
 - **Content Security Policy:** allow `worker-src blob:`, `media-src blob: https://*.mux.com`, and `connect-src` and `img-src` for `https://*.mux.com`.
 - **iPhones before iOS 17.1** use native HLS, so Safari decides the buffer. Lazy loading, the quality cap and pausing still work.
 - **Memory:** players stay loaded. On pages with dozens of videos, set `unload-margin`.
-
-## Compared with the DatoCMS video players
-
-DatoCMS's `<VideoPlayer>` in [`react-datocms`](https://github.com/datocms/react-datocms/blob/master/docs/video-player.md), [`vue-datocms`](https://github.com/datocms/vue-datocms/tree/master/src/components/VideoPlayer) and [`datocms-svelte`](https://github.com/datocms/datocms-svelte/tree/main/src/lib/components/VideoPlayer) wraps [Mux Player](https://www.mux.com/player). Mux Player suits videos people choose to watch: controls, sound, captions, fullscreen, and a deep buffer.
-
-A background video differs. Nobody presses play, many visitors scroll past, and every delivered second bills. So `<frugal-background-player>` drives hls.js, the engine inside Mux Player, directly.
-
-- **Use `<VideoPlayer>`** for videos people watch.
-- **Use `<frugal-background-player>`** for muted, looping decoration. A page can use both.
-
-Both import the same `hls.js` package, so a bundler ships it once. We checked with Mux Player 3.14.1, npm and esbuild.
-
-## Compared with Mux Background Video
-
-Mux publishes its own element, [`@mux/mux-background-video`](https://github.com/muxinc/mux-background-video). **It can't play DatoCMS videos:** it supports only fMP4 (Basic and Premium), and DatoCMS uses Plus (MPEG-TS). We read version 0.2.3 (April 2026) and ran it in Chromium, Firefox and WebKit.
-
-| | `@mux/mux-background-video` 0.2.3 | `<frugal-background-player>` |
-|---|---|---|
-| Comes as | Custom element, React | Custom element, React, Vue, Svelte, Astro |
-| Mux quality levels | Basic, Premium | Basic, Plus, Premium |
-| Script, gzipped | ~4 kB, no dependencies | ~6 kB, plus hls.js (~185 kB), bundled with the page |
-| Starts loading | At page load, on screen or not | Within two viewports, or at once with `priority` |
-| Plays | Autoplay: Chromium pauses it off screen, Firefox and WebKit don't | Only while half on screen, in a visible tab |
-| Buffers ahead | 15 s. Where it plays off screen, the whole loop | 10 s while playing; little while paused |
-| Quality | One rendition: the highest within `max-resolution` | The smallest that fills the box, up to 1080p by default, as far as the connection sustains it |
-| Poster | Add your own `<img>` | Mux's first frame |
-| Audio track | Skipped unless `audio` | Skipped unless `include-audio` |
-| Sound, Mux Data | Yes | No |
-
-Both replay a buffered loop from memory. On iPhones, Mux's element uses Safari's own HLS player, which ignores `max-resolution`.
-
-- **Pick Mux Background Video** for a hero from your own Basic or Premium Mux account, with sound or Mux Data.
-- **Pick `<frugal-background-player>`** for DatoCMS videos, videos below the fold, and pages with several videos.
 
 ## License
 
