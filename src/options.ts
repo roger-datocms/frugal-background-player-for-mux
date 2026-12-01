@@ -45,9 +45,17 @@ export const DEFAULTS = {
   unloadMargin: null,
   playThreshold: 0.5,
   bufferSeconds: 10,
-  maxTier: 1080,
-  maxLoopMegabytes: 64,
+  maxTier: 2160,
+  maxLoopMegabytes: 128,
+  iphoneLoopMegabytes: 64,
 } as const;
+
+/**
+ * Default loop memory: iPhones let a player hold about 75 MB, other browsers 135 MB or more
+ * (docs/adr/2026-12-01-loops-up-to-64-mb-on-iphones-128-mb-elsewhere.md).
+ */
+const defaultLoopMegabytes = (): number =>
+  /iPhone|iPod/.test(globalThis.navigator?.userAgent ?? '') ? DEFAULTS.iphoneLoopMegabytes : DEFAULTS.maxLoopMegabytes;
 
 /** Attributes that change what is streamed; changing one reloads the player. */
 export const SOURCE_ATTRIBUTES = ['playback-id', 'src', 'clip-start', 'clip-end', 'custom-domain', 'max-resolution'] as const;
@@ -154,7 +162,7 @@ export const readOptions = (get: (name: string) => string | null): Options => {
     playThreshold: Math.min(1, numberOr(get('play-threshold'), DEFAULTS.playThreshold, 0.01)),
     bufferSeconds: numberOr(get('buffer'), DEFAULTS.bufferSeconds, 1),
     maxTier: parseTier(get('max-resolution')) ?? DEFAULTS.maxTier,
-    maxLoopMegabytes: numberOr(get('max-loop-memory'), DEFAULTS.maxLoopMegabytes),
+    maxLoopMegabytes: numberOr(get('max-loop-memory'), defaultLoopMegabytes()),
     isLooping: !has('no-loop'),
     isAudioIncluded: has('include-audio'),
     isPausedByUser: has('paused'),

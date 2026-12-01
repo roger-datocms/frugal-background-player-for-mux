@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { bufferedAhead, isFullyBuffered, type Ranges } from '../../src/buffer.js';
 import { retryDelay } from '../../src/engines/policy.js';
 import { MUX_TIERS, parseTier, posterUrl, streamUrl, tierForSize, type Source } from '../../src/mux.js';
@@ -139,7 +139,8 @@ describe('options', () => {
       unloadMargin: null,
       playThreshold: 0.5,
       bufferSeconds: 10,
-      maxTier: 1080,
+      maxTier: 2160,
+      maxLoopMegabytes: 128,
       isLooping: true,
       isPausedByUser: false,
       shouldRespectReducedMotion: false,
@@ -147,6 +148,11 @@ describe('options', () => {
       isErrorMessageHidden: false,
     });
     expect(readOptions(attributes({})).source).toBeNull();
+    // iPhones let a player hold about 75 MB, so loops are kept up to 64 MB there.
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15' });
+    expect(readOptions(attributes({ src: '/a.m3u8' })).maxLoopMegabytes).toBe(64);
+    expect(readOptions(attributes({ src: '/a.m3u8', 'max-loop-memory': '100' })).maxLoopMegabytes).toBe(100);
+    vi.unstubAllGlobals();
     expect(readOptions(attributes({ src: ' /a.m3u8 ' })).source).toEqual({ kind: 'url', url: '/a.m3u8' });
   });
 
@@ -189,9 +195,9 @@ describe('options', () => {
 
   it('falls back on invalid numbers', () => {
     const options = readOptions(attributes({ src: '/a.m3u8', buffer: 'lots', 'play-threshold': '7', 'max-resolution': '300p', 'max-loop-memory': '-1' }));
-    expect(options).toMatchObject({ bufferSeconds: 10, playThreshold: 1, maxTier: 1080, maxLoopMegabytes: 64 });
-    expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': 'none' })).maxTier).toBe(1080);
-    expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': '2160p' })).maxTier).toBe(2160);
+    expect(options).toMatchObject({ bufferSeconds: 10, playThreshold: 1, maxTier: 2160, maxLoopMegabytes: 128 });
+    expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': 'none' })).maxTier).toBe(2160);
+    expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': '1080p' })).maxTier).toBe(1080);
     expect(readOptions(attributes({ src: '/a.m3u8', 'max-resolution': '480p', buffer: '4', 'play-threshold': '0.25' }))).toMatchObject({
       maxTier: 480,
       bufferSeconds: 4,

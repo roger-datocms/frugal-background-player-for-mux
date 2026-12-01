@@ -1,5 +1,7 @@
 # Quality stops at 1080p by default
 
+Superseded on 2026-12-01 by [Quality goes up to 2160p by default](2026-12-01-quality-goes-up-to-2160p-by-default.md).
+
 ## Context
 
 DatoCMS bills streaming time by the seconds Mux delivers. It counts every second above 1080p three times. Up to

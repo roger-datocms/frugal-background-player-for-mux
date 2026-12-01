@@ -25,8 +25,8 @@ test.describe('@mux', () => {
     await waitForTime(page, id, 1);
     const [playlist] = playlistRequests(requests);
     expect(playlist!.pathname).toBe(`/${VIDEOS.short}.m3u8`);
-    // The default limit keeps renditions above 1080p out of the playlist.
-    expect(playlist!.searchParams.get('max_resolution')).toBe('1080p');
+    // By default the playlist keeps every rendition up to 2160p; the element's size picks among them.
+    expect(playlist!.searchParams.get('max_resolution')).toBe('2160p');
     await expect.poll(async () => (await posterOf(page, id)).naturalWidth).toBeGreaterThan(0);
     const poster = new URL((await posterOf(page, id)).src);
     expect(poster.origin + poster.pathname).toBe(`https://image.mux.com/${VIDEOS.short}/thumbnail.webp`);
@@ -85,16 +85,22 @@ test.describe('@mux', () => {
     if (playing.stats && playing.stats.engine !== 'native') expect(playing.stats.capHeight).toBe(362);
   });
 
-  test('keeps 4K renditions out unless asked', async ({ page }) => {
+  test('takes 4K only for a box that needs it, and max-resolution keeps it out', async ({ page }) => {
     const requests = trackRequests(page);
-    const capped = await addVideo(page, { 'playback-id': VIDEOS.fourK }, { style: 'width: 1280px; height: 720px;' });
-    await waitForState(page, capped, 'playing', 30_000);
-    expect((await snapshot(page, capped)).videoWidth).toBeLessThanOrEqual(1920);
-    const uncapped = await addVideo(page, { 'playback-id': VIDEOS.fourK, 'max-resolution': '2160p', preload: 'none' }, { top: 1500 });
-    await expect.poll(() => playlistRequests(requests).length).toBe(2);
+    // A 1280 px box needs 1080p at 1×, 1440p at 2×: never 4K, although the playlist offers it.
+    const box = await addVideo(page, { 'playback-id': VIDEOS.fourK }, { style: 'width: 1280px; height: 720px;' });
+    await waitForState(page, box, 'playing', 30_000);
+    expect((await snapshot(page, box)).videoWidth).toBeLessThan(3840);
     // The native engine asks Mux for the size the box needs: Safari's own player ignores the element's size.
-    if ((await snapshot(page, capped)).stats?.engine !== 'native') expect(playlistRequests(requests)[1]!.searchParams.get('max_resolution')).toBe('2160p');
-    expect((await snapshot(page, uncapped)).hasVideo).toBe(true);
+    const isNative = (await snapshot(page, box)).stats?.engine === 'native';
+    if (!isNative) expect(playlistRequests(requests)[0]!.searchParams.get('max_resolution')).toBe('2160p');
+    const before = playlistRequests(requests).length;
+    const capped = await addVideo(page, { 'playback-id': VIDEOS.fourK, 'max-resolution': '1080p', preload: 'none' }, { top: 1500 });
+    await expect.poll(() => playlistRequests(requests).length).toBeGreaterThan(before);
+    // max-resolution caps every playlist it asks for; the native engine may ask for less still, the size its box needs.
+    const tiers = playlistRequests(requests).slice(before).map((url) => Number.parseInt(url.searchParams.get('max_resolution')!, 10));
+    expect(tiers.every((tier) => tier <= 1080)).toBe(true);
+    expect((await snapshot(page, capped)).hasVideo).toBe(true);
   });
 
   test('falls back to a Mux MP4 file when the stream fails', async ({ page }) => {

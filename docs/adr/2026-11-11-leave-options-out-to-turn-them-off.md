@@ -21,6 +21,6 @@ To keep a default, or to turn an option off, leave it out. No option takes a `no
 
 ## Consequences
 
-- An unknown value falls back to the default, so a leftover `max-resolution="none"` gives `1080p`.
+- An unknown value falls back to the default, so a leftover `max-resolution="none"` gives the default (`2160p` since 2026-12-01).
 - New options must follow this rule. Above the parameters table, the README tells users to leave an option out to get
   its default.
