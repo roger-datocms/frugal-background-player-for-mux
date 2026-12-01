@@ -76,7 +76,7 @@ npm install github:datocms/frugal-background-player-for-mux
 
 Install with npm. Other package managers aren't supported.
 
-## With any Mux video
+## With any Mux video, without DatoCMS
 
 ```js
 import 'frugal-background-player-for-mux';
@@ -91,6 +91,12 @@ import 'frugal-background-player-for-mux';
 ```
 
 Plain HTML needs the closing tag: browsers read `<frugal-background-player />` as an open tag. The framework components self-close as usual.
+
+Nothing here depends on DatoCMS: any public Mux playback ID works, at any quality level (Basic, Plus, Premium), and the framework components below take a plain `playbackId` too. Outside DatoCMS:
+
+- **MP4 fallback:** when hls.js fails, the element falls back to Mux's MP4 files only if the asset has them (`mp4_support` on in Mux). Without them, it skips to the poster and the error.
+- **Other HLS sources:** `src` takes any HLS URL instead of `playback-id`, without clips or the automatic poster.
+- **Billing:** the numbers in this README are DatoCMS streaming time. On your own Mux account, delivered seconds bill the same way, at your plan's rates.
 
 ## With DatoCMS
 
