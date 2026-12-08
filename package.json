@@ -5,11 +5,11 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/datocms/frugal-background-player-for-mux.git"
+    "url": "git+https://github.com/roger-datocms/frugal-background-player-for-mux.git"
   },
-  "homepage": "https://github.com/datocms/frugal-background-player-for-mux#readme",
+  "homepage": "https://github.com/roger-datocms/frugal-background-player-for-mux#readme",
   "bugs": {
-    "url": "https://github.com/datocms/frugal-background-player-for-mux/issues"
+    "url": "https://github.com/roger-datocms/frugal-background-player-for-mux/issues"
   },
   "publishConfig": {
     "access": "public"
