@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { addVideo, FIXTURES, openPage, scrollTo, snapshot, trackErrors, trackRequests, trackSegments, VIEWPORT_HEIGHT, waitForPreload, waitForState, waitForTime } from './helpers';
 
 test.beforeEach(async ({ page }) => {
@@ -218,6 +218,65 @@ test('does not play while hidden with display: none, and plays once shown', asyn
   await page.waitForTimeout(1500);
   expect((await snapshot(page, id)).state).not.toBe('playing');
   await page.evaluate((id) => document.getElementById(id)!.removeAttribute('hidden'), id);
+  await waitForState(page, id, 'playing');
+});
+
+/** Adds a player inside a layer `div` with the given inline style, the way a hover stack hides its inactive layers. */
+const addLayeredVideo = (page: Page, src: string, layerStyle: string): Promise<string> =>
+  page.evaluate(
+    ({ src, layerStyle }) => {
+      const layer = document.createElement('div');
+      layer.setAttribute('style', layerStyle);
+      const element = Object.assign(document.createElement('frugal-background-player'), { recordedEvents: [] });
+      element.id = `layer-${document.querySelectorAll('frugal-background-player').length + 1}`;
+      element.setAttribute('src', src);
+      element.setAttribute('style', 'position: absolute; left: 0; top: 0; width: 640px; height: 360px;');
+      layer.append(element);
+      document.body.append(layer);
+      return element.id;
+    },
+    { src, layerStyle },
+  );
+
+const setLayerStyle = (page: Page, id: string, style: string): Promise<void> =>
+  page.evaluate(({ id, style }) => document.getElementById(id)!.parentElement!.setAttribute('style', style), { id, style });
+
+test('a stack of hover previews: hidden layers load nothing until shown, and pause, still loaded, once hidden again', async ({ page }) => {
+  const requests = trackRequests(page);
+  const shown = await addLayeredVideo(page, FIXTURES.loop30, '');
+  const underOpacity = await addLayeredVideo(page, FIXTURES.loop10Cmaf, 'opacity: 0; transition: opacity 0.3s');
+  const underVisibility = await addLayeredVideo(page, FIXTURES.short3, 'visibility: hidden');
+  await waitForState(page, shown, 'playing');
+  await page.waitForTimeout(1500);
+  expect((await snapshot(page, underOpacity)).hasVideo).toBe(false);
+  expect((await snapshot(page, underVisibility)).hasVideo).toBe(false);
+  expect(requests.filter((url) => url.includes('loop10-cmaf') || url.includes('short3'))).toEqual([]);
+
+  // The hover moves on: the second layer fades in and starts, the first is hidden and pauses without unloading.
+  await setLayerStyle(page, shown, 'opacity: 0');
+  await setLayerStyle(page, underOpacity, 'opacity: 1; transition: opacity 0.3s');
+  await waitForState(page, underOpacity, 'playing');
+  await waitForState(page, shown, 'paused');
+  expect((await snapshot(page, shown)).hasVideo).toBe(true);
+
+  await setLayerStyle(page, underVisibility, '');
+  await waitForState(page, underVisibility, 'playing');
+});
+
+test('a layer shown again right after an unrelated update resumes playing', async ({ page }) => {
+  const id = await addLayeredVideo(page, FIXTURES.loop30, '');
+  await waitForState(page, id, 'playing');
+  // Hidden, then an update for another reason sees it hidden, then shown again before the next check.
+  await setLayerStyle(page, id, 'opacity: 0');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForTimeout(80);
+  await setLayerStyle(page, id, '');
+  await waitForState(page, id, 'playing');
+});
+
+test('a page that shows the element only once it plays still starts it', async ({ page }) => {
+  await page.addStyleTag({ content: 'frugal-background-player { opacity: 0 } frugal-background-player:state(playing) { opacity: 1 }' });
+  const id = await addVideo(page, { src: FIXTURES.loop30 });
   await waitForState(page, id, 'playing');
 });
 

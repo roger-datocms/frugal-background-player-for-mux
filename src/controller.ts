@@ -13,10 +13,11 @@ import {
 import { posterUrl } from './mux.js';
 import { readOptions, SOURCE_ATTRIBUTES, type Options } from './options.js';
 import { STYLES } from './styles.js';
+import { isHiddenByCss, watchCssVisibility } from './visibility.js';
 
 /**
  * What the element is doing:
- * - `idle`: no player exists (far from the viewport, or no source)
+ * - `idle`: no player exists (far from the viewport, hidden by CSS, or no source)
  * - `static`: the visitor prefers reduced motion or saving data and the page opted in, so only the poster shows
  * - `loading`: a player exists and is fetching its first frame, or is about to play
  * - `paused`: the first frame is ready; waiting to be visible, or paused by the page
@@ -80,6 +81,9 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
   let isNearInFrame = false;
   let isWithinFrameUnloadZone = false;
   let isVisible = false;
+  let stopWatchingCss: (() => void) | null = null;
+  /** Whether CSS showed the element when update() last ran: the watcher compares against it. */
+  let wasShown = true;
 
   // The player, while one exists.
   let video: HTMLVideoElement | null = null;
@@ -419,7 +423,14 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     if (options.preload === 'segment') {
       // Off-screen players take turns preloading. A visible one skips the queue in update().
       releasePreloadSlot = requestPreloadSlot(distanceFromViewport, () => {
-        if (token === mountToken) created.preload();
+        if (token !== mountToken) return;
+        // Hidden while it waited for its turn: give the turn away. It loads once shown and wanted.
+        if (isHiddenByCss(host)) {
+          releasePreloadSlot?.();
+          releasePreloadSlot = null;
+          return;
+        }
+        created.preload();
       });
     }
     update();
@@ -445,16 +456,29 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
     const isFramed = isScrollingFrame();
     const isNearby = isNear || (isFramed && isNearInFrame);
     const isKept = isWithinUnloadZone || (isFramed && isWithinFrameUnloadZone);
+    // IntersectionObserver counts a parent's `opacity: 0` and `visibility: hidden` as on screen, and no event tells when they
+    // change, so near the viewport the CSS is watched too. Hidden players neither load nor play, but stay loaded.
+    const isWatched = isNearby || isVisible;
+    if (isWatched && !stopWatchingCss) {
+      stopWatchingCss = watchCssVisibility(() => {
+        if (isHiddenByCss(host) === wasShown) update();
+      });
+    } else if (!isWatched && stopWatchingCss) {
+      stopWatchingCss();
+      stopWatchingCss = null;
+    }
+    const isShown = !isHiddenByCss(host);
+    wasShown = isShown;
     if (video && (!canMount || !isKept)) {
       log('unmounting');
       unmount();
-    } else if (!video && canMount && isKept && (isNearby || (options.isPriority && !hasObserved && isRendered()))) {
+    } else if (!video && canMount && isKept && isShown && (isNearby || (options.isPriority && !hasObserved && isRendered()))) {
       mount();
     }
 
     if (video && engine) {
       const shouldPlay =
-        isVisible && document.visibilityState === 'visible' && !options.isPausedByUser && !(video.ended && !options.isLooping);
+        isVisible && isShown && document.visibilityState === 'visible' && !options.isPausedByUser && !(video.ended && !options.isLooping);
       if (shouldPlay && !wantedPlay) isBlocked = false;
       wantedPlay = shouldPlay;
       engine.setPlaying(shouldPlay);
@@ -614,6 +638,8 @@ export const createController = (host: HTMLElement, internals: ElementInternals 
       if (!isConnected) return;
       unmount();
       isConnected = false;
+      stopWatchingCss?.();
+      stopWatchingCss = null;
       observers.forEach((observer) => observer.disconnect());
       observers = [];
       cancelAnimationFrame(resizeFrame);

@@ -12,6 +12,7 @@ It tries to conserve billed Mux usage seconds by intelligently:
 * Limiting how much to buffer ahead (10 seconds by default, configurable; 2 secs while paused)
 * Waiting to pre-buffer clips until they are ~2 viewports away
 * Plays only while the clip is on-screen in an active tab. Pauses again once it's off-screen.
+* Loads no video while CSS hides a parent (`display: none`, `opacity: 0`, `visibility: hidden`), as in a stack of hover previews
 * Keeping a whole loop in memory (up to 128 MB by default, 64 MB on iPhones), so it's not re-downloaded on later passes (subject to browser memory management)
 * Working around Chrome, Firefox and Safari quirks so loops stay in memory and play without stalls
 * (For bandwidth conservation and UX) Limiting the max video resolution, up to 4K, to what would actually make sense in a given DOM container size, based on the device's DPR
@@ -299,6 +300,7 @@ When an engine fails, the element falls back to the browser's own players: nativ
 - **No sound, controls, captions or live streams.** Use Mux Player for those.
 - **Content Security Policy:** allow `worker-src blob:`, `media-src blob: https://*.mux.com`, and `connect-src` and `img-src` for `https://*.mux.com`.
 - **iPhones before iOS 17.1** use native HLS, so Safari decides the buffer. Lazy loading, the quality cap and pausing still work.
+- **Hidden layers:** the element notices `display: none`, `opacity: 0` and `visibility: hidden` on a parent (`opacity` and `visibility` from Safari 17.4), not a layer covered by another. Hide inactive layers that way, or set `paused` and `preload="none"`. Don't keep a parent transparent until the video plays: style the element itself with `:state(playing)`.
 - **Memory:** players stay loaded. On pages with dozens of videos, set `unload-margin`.
 
 ## License
