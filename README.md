@@ -43,7 +43,7 @@ The regular [Mux Player](https://github.com/muxinc/elements/tree/main/packages/m
 
 ![A 62-second hero the visitor scrolls past after 8 seconds. frugal-background-player downloads the first 15 s and never requests the rest: 15 s billed. Mux Player downloads the whole video: 62 s billed. Mux Background Video can't play it: DatoCMS videos are Mux Plus.](docs/images/hero-scrolled-past.svg)
 
-https://github.com/user-attachments/assets/3c3d85fb-c4e5-4db3-8748-399cbe738049
+https://github.com/user-attachments/assets/e52f2b1c-2373-403b-9d2f-176dafe0f04f
 
 | Scenario | `<frugal-background-player>` | Mux Player, DatoCMS defaults |
 |---|---|---|
