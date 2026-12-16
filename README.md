@@ -1,4 +1,4 @@
-Frugal Background Player for Mux
+# Frugal Background Player for Mux
 
 [![npm](https://img.shields.io/npm/v/@datocms/frugal-background-player-for-mux)](https://www.npmjs.com/package/@datocms/frugal-background-player-for-mux)
 
