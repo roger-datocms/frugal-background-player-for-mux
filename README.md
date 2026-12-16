@@ -1,4 +1,4 @@
-# @datocms/frugal-background-player-for-mux
+# roger-datocms/frugal-background-player-for-mux
 
 [![npm](https://img.shields.io/npm/v/@datocms/frugal-background-player-for-mux)](https://www.npmjs.com/package/@datocms/frugal-background-player-for-mux)
 
