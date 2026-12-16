@@ -1,5 +1,7 @@
 # @datocms/frugal-background-player-for-mux
 
+[![npm](https://img.shields.io/npm/v/@datocms/frugal-background-player-for-mux)](https://www.npmjs.com/package/@datocms/frugal-background-player-for-mux)
+
 > [!WARNING]
 > This player is currently in public alpha testing and not yet recommended for production use. If it's helpful, please try it and report any issues you find.
 
